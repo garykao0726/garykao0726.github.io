@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>各店庫存查詢｜林果良品 ORINGO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+:root {
+  --green: #284234; --dark: #002721; --rust: #A54A1A;
+  --sand: #E2CEB9; --sand-light: #F5EDE3; --surface: #FFFFFF;
+  --brown: #8D5531;
+  --text: #212121; --text-2: #757575;
+  --hair: 1px solid rgba(40, 66, 52, 0.12);
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { font-family: 'Noto Sans TC', -apple-system, 'PingFang TC', sans-serif; background: var(--sand-light); color: var(--text); font-size: 15px; line-height: 1.7; }
+a { color: var(--green); }
+button, input { font: inherit; color: inherit; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 var(--s4); }
+
+header { background: var(--surface); border-bottom: 2px solid var(--green); }
+header .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+.brand { font-size: 15px; font-weight: 600; color: var(--green); letter-spacing: 0.04em; text-decoration: none; }
+.brand small { font-weight: 400; color: var(--text-2); margin-left: var(--s2); letter-spacing: 0.02em; }
+
+.hero { padding: var(--s7) 0 var(--s5); }
+.hero h1 { font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; color: var(--green); max-width: 10em; }
+.hero p { margin-top: var(--s3); color: var(--text-2); max-width: 24em; }
+
+form.search { display: flex; gap: var(--s2); }
+form.search input { flex: 1; min-width: 0; height: 48px; padding: 0 var(--s4); border: 1px solid var(--green); border-radius: 4px; background: var(--surface); font-size: 16px; }
+form.search input:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+form.search button { min-width: 88px; height: 48px; border: 0; border-radius: 4px; background: var(--green); color: #fff; font-weight: 500; cursor: pointer; }
+form.search button:hover { background: var(--dark); }
+form.search button:disabled { opacity: .6; cursor: default; }
+
+#out { padding: var(--s5) 0 var(--s7); }
+.msg { padding: var(--s4); background: var(--surface); border-left: 3px solid var(--green); border-radius: 4px; color: var(--text-2); }
+.msg strong { color: var(--text); font-weight: 500; }
+.msg.err { border-left-color: var(--rust); }
+.sugg { margin-top: var(--s2); display: flex; flex-wrap: wrap; gap: var(--s2); }
+.sugg button { min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--green); border-radius: 4px; background: transparent; color: var(--green); cursor: pointer; }
+
+.card { background: var(--surface); border-top: 3px solid var(--green); border-radius: 4px; padding: var(--s5) var(--s4); margin-bottom: var(--s5); }
+.card h2 { font-size: 20px; line-height: 1.4; font-weight: 500; color: var(--green); }
+.card h2 a { text-decoration: none; }
+.meta { margin-top: var(--s1); font-size: 13px; color: var(--text-2); letter-spacing: 0.02em; }
+.pre-note { margin-top: var(--s2); font-size: 13px; color: var(--brown); }
+
+.lbl { margin: var(--s5) 0 var(--s2); font-size: 13px; color: var(--text-2); letter-spacing: 0.02em; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip { min-width: 52px; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--green); border-radius: 4px; background: var(--surface); color: var(--green); font-family: 'Space Mono', monospace; font-size: 15px; cursor: pointer; }
+.chip.none { border-style: dashed; border-color: rgba(40, 66, 52, .35); color: var(--text-2); }
+.chip[aria-pressed="true"] { background: var(--green); border-style: solid; border-color: var(--green); color: #fff; }
+.chip.txt { font-family: inherit; }
+
+.sum { margin: var(--s4) 0 var(--s2); font-weight: 500; }
+.rows { border-top: var(--hair); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3) 0; border-bottom: var(--hair); }
+.row .nm { font-weight: 500; }
+.row .ad { display: block; font-size: 13px; color: var(--text-2); font-weight: 400; line-height: 1.5; }
+.row .ad a { color: var(--text-2); }
+.st { justify-self: end; text-align: right; font-weight: 500; white-space: nowrap; }
+.st.many { color: var(--green); }
+.st.one { color: var(--rust); }
+.st.out { color: var(--text-2); font-weight: 400; }
+.st.pre, .st.backorder { color: var(--brown); }
+.st.unk { color: var(--text-2); font-weight: 400; }
+.act { grid-column: 1 / -1; display: flex; gap: var(--s2); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--s4); border-radius: 4px; border: 1px solid var(--green); background: var(--green); color: #fff; text-decoration: none; font-weight: 500; }
+.btn.ghost { background: transparent; color: var(--green); }
+.btn:hover { background: var(--dark); color: #fff; }
+.row.dim .nm { color: var(--text-2); font-weight: 400; }
+
+.hint { margin-top: var(--s4); color: var(--text-2); font-size: 14px; }
+.stamp { margin-top: var(--s3); font-size: 12px; color: var(--text-2); letter-spacing: 0.02em; }
+footer { border-top: 2px solid var(--green); background: var(--surface); padding: var(--s5) 0 var(--s6); font-size: 13px; color: var(--text-2); }
+footer p + p { margin-top: var(--s2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (min-width: 768px) {
+  .hero { padding-top: var(--s8); }
+  .hero h1 { font-size: 44px; }
+  .card { padding: var(--s6); }
+  .row { grid-template-columns: 1fr auto auto; }
+  .act { grid-column: auto; }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="https://www.oringoshoes.com">ORINGO 林果良品<small>庫存查詢</small></a></div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>各店庫存，<br>出門前先確認</h1>
+    <p>輸入款號或鞋款名稱，選好尺寸，就能看到官網和每一間門市目前有沒有貨。</p>
+  </section>
+
+  <form class="search" id="f" autocomplete="off">
+    <label class="sr" for="q">款號或鞋款名稱</label>
+    <input id="q" type="search" inputmode="search" maxlength="40" placeholder="款號或鞋款，例如 XV1、7702" enterkeyhint="search">
+    <button type="submit" id="go">查詢</button>
+  </form>
+
+  <section id="out" aria-live="polite"></section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>庫存為系統即時資料，會隨現場銷售變動，實際以店內為準。想保留或試穿，建議到店前先來電確認。</p>
+    <p>官網客服 <a href="tel:0277097757">02-7709-7757</a></p>
+  </div>
+</footer>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbwTVsx8iJ8TbyxRrBC2FAhufp3tX5vfTj_hmdMV18mwVTIblU5W-CMOTdCChRo5b9SI/exec';
+// 門市電話與地址（中山、松菸、東門、台中園道：林果 LINE 官方帳號頁面，與 repair.html 一致）。
+// 南西店電話還沒確認：留空就不顯示電話按鈕，只顯示地圖。
+const STORES = {
+  '中山店':       { label: '中山店',     phone: '02-25620991', addr: '台北市中山北路二段72巷18-1號' },
+  '松菸店':       { label: '松菸店',     phone: '02-27635055', addr: '台北市忠孝東路四段553巷46弄9號' },
+  '東門店':       { label: '東門店',     phone: '02-23512705', addr: '台北市金華街205號' },
+  '台中店':       { label: '台中園道店', phone: '04-23013307', addr: '台中市西區向上路一段79巷52號' },
+  '誠品生活南西': { label: '誠品生活南西', phone: '',          addr: '台北市中山區南京西路14號 4F' },
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const state = { prods: [], sel: {}, want: '' };
+
+function tok(s) {
+  const t = String(s || '').toUpperCase().replace(/[\s　]/g, '');
+  let m = /^(XXXL|XXL|XL|XS|S|M|L)(?![A-Z])/.exec(t);
+  if (m) return m[1];
+  m = /(\d+(?:\.\d+)?)/.exec(t);
+  return m ? String(parseFloat(m[1])) : t;
+}
+const shortSize = s => (s.length > 10 ? tok(s) : s);
+const IN = l => l === 'many' || l === 'one';
+function label(l, unit) {
+  return { many: '2 ' + unit + '以上', one: '僅剩 1 ' + unit, out: '缺貨', pre: '可預購', backorder: '缺貨，可於官網下單' }[l] || '請來電確認';
+}
+const mapUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
+
+// 一個尺碼（或無尺碼商品）在各通路的狀態 → [{name, level, store}]
+function places(p, entry) {
+  const list = [{ name: '官網', level: entry.online, online: true }];
+  const order = p.store_order || [];
+  order.forEach(n => list.push({ name: n, level: entry.stores ? entry.stores[n] : null, store: STORES[n] || { label: n } }));
+  const rank = x => (x.online ? 0 : IN(x.level) ? 1 : x.level == null ? 2 : 3);     // 官網先，有貨的店在前，沒貨的在後
+  return list.map((x, i) => Object.assign(x, { i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+}
+const anyStock = (p, e) => places(p, e).some(x => IN(x.level) || (x.online && (x.level === 'pre' || x.level === 'backorder')));
+
+function rowHtml(p, x) {
+  const st = x.level || 'unk';
+  let name = x.online ? '官網' : esc(x.store.label), sub = '';
+  if (x.store && x.store.addr) sub = '<span class="ad"><a href="' + mapUrl(x.store.addr) + '" target="_blank" rel="noopener">' + esc(x.store.addr) + '</a></span>';
+  let act = '';
+  if (x.online) act = '<a class="btn' + (IN(x.level) || x.level === 'pre' ? '' : ' ghost') + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (IN(x.level) || x.level === 'pre' ? '到官網購買' : '看商品頁') + '</a>';
+  else if (x.store.phone && x.level !== 'out') act = '<a class="btn' + (IN(x.level) ? '' : ' ghost') + '" href="tel:' + x.store.phone.replace(/-/g, '') + '">來電 ' + esc(x.store.phone) + '</a>';
+  return '<div class="row' + (x.level === 'out' ? ' dim' : '') + '"><div class="nm">' + name + sub + '</div><div class="st ' + st + '">' + label(x.level, p.unit) + '</div>' + (act ? '<div class="act">' + act + '</div>' : '') + '</div>';
+}
+
+function panelHtml(p, entry, sizeText) {
+  const ps = places(p, entry);
+  const stores = ps.filter(x => !x.online);
+  const have = stores.filter(x => IN(x.level)).length;
+  const on = ps.find(x => x.online);
+  let sum;
+  if (!p.stores_available) sum = '目前只能查到官網庫存，門市請來電確認。';
+  else if (have) sum = have + ' 間門市有現貨' + (IN(on.level) ? '，官網也有貨' : '') + '。';
+  else sum = '門市目前都缺貨' + (IN(on.level) || on.level === 'pre' ? '，官網有貨。' : '。');
+  return '<div class="sum">' + (sizeText ? esc(sizeText) + '：' : '') + esc(sum) + '</div><div class="rows">' + ps.map(x => rowHtml(p, x)).join('') + '</div>';
+}
+
+function cardHtml(p, pi) {
+  let h = '<article class="card" data-p="' + pi + '"><h2><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.name) + '</a></h2>';
+  h += '<div class="meta">' + (p.price_sale > 0 ? 'NT$ ' + p.price_sale.toLocaleString() : p.price > 0 ? 'NT$ ' + p.price.toLocaleString() : '') + '</div>';
+  if (p.is_preorder && p.preorder_note) h += '<div class="pre-note">預購商品：' + esc(p.preorder_note) + '</div>';
+  if (p.status === 'unavailable') return h + '<p class="hint">這款目前不在官網販售（已下架或尚未開賣）。</p></article>';
+  if (p.sizes.length) {
+    h += '<div class="lbl">選擇尺寸（虛線＝各處都缺貨）</div><div class="chips" role="group" aria-label="尺寸">';
+    p.sizes.forEach((s, si) => {
+      const t = shortSize(s.size);
+      h += '<button type="button" class="chip' + (anyStock(p, s) ? '' : ' none') + (/^\d/.test(t) ? '' : ' txt') + '" data-p="' + pi + '" data-s="' + si + '" aria-pressed="' + (state.sel[pi] === si) + '">' + esc(t) + '</button>';
+    });
+    h += '</div><div class="panel" id="panel' + pi + '">' + (state.sel[pi] != null ? panelHtml(p, p.sizes[state.sel[pi]], shortSize(p.sizes[state.sel[pi]].size)) : '<p class="hint">點選尺寸，看哪裡有貨。</p>') + '</div>';
+  } else if (p.single) {
+    h += '<div class="panel">' + panelHtml(p, p.single, '') + '</div>';
+  }
+  return h + '</article>';
+}
+
+function render(res) {
+  const out = $('out');
+  if (!res.ok) { out.innerHTML = '<div class="msg err">' + esc(res.message || '查詢暫時失敗，請稍後再試。') + '</div>'; return; }
+  if (!res.results.length) {
+    let h = '<div class="msg"><strong>找不到「' + esc(res.query) + '」</strong><br>請換個款號或名稱再試，例如 XV1、7702、樂福鞋。';
+    if (res.suggestions && res.suggestions.length) h += '<div class="sugg">' + res.suggestions.map(x => '<button type="button" data-h="' + esc(x.handle) + '">' + esc(x.name) + '</button>').join('') + '</div>';
+    out.innerHTML = h + '</div>'; return;
+  }
+  state.prods = res.results; state.sel = {};
+  state.prods.forEach((p, pi) => {                      // 網址帶 size 或只有一款時，直接選好
+    if (!p.sizes.length) return;
+    if (state.want) { const i = p.sizes.findIndex(s => tok(s.size) === tok(state.want)); if (i >= 0) state.sel[pi] = i; }
+  });
+  out.innerHTML = state.prods.map(cardHtml).join('') + '<div class="stamp">資料時間 ' + esc(res.checked_at) + '，約每分鐘更新一次</div>';
+}
+
+async function search(q, sku) {
+  const out = $('out'), btn = $('go');
+  btn.disabled = true; out.innerHTML = '<div class="msg">查詢中，請稍候…</div>';
+  const u = new URL(location.href);
+  u.search = ''; if (sku) u.searchParams.set('sku', sku); else if (q) u.searchParams.set('q', q); if (state.want) u.searchParams.set('size', state.want);
+  try { history.replaceState(null, '', u); } catch (e) {}
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(API + '?action=public&' + (sku ? 'sku=' + encodeURIComponent(sku) : 'q=' + encodeURIComponent(q)), { signal: ctl.signal });
+    render(await r.json());
+  } catch (e) {
+    out.innerHTML = '<div class="msg err">連線逾時或暫時無法查詢，請稍後再試，或直接來電門市詢問。</div>';
+  } finally { clearTimeout(timer); btn.disabled = false; }
+}
+
+$('f').addEventListener('submit', e => { e.preventDefault(); const q = $('q').value.trim(); if (!q) { $('q').focus(); return; } state.want = ''; search(q); });
+$('out').addEventListener('click', e => {
+  const c = e.target.closest('.chip');
+  if (c) {
+    const pi = +c.dataset.p, si = +c.dataset.s, p = state.prods[pi];
+    state.sel[pi] = si; state.want = p.sizes[si].size;
+    c.parentNode.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b === c)));
+    $('panel' + pi).innerHTML = panelHtml(p, p.sizes[si], shortSize(p.sizes[si].size));
+    return;
+  }
+  const s = e.target.closest('.sugg button');
+  if (s) { state.want = ''; search('', s.dataset.h); }
+});
+
+(function init() {
+  const p = new URLSearchParams(location.search);
+  state.want = (p.get('size') || '').slice(0, 20);
+  if (p.get('sku')) search('', p.get('sku'));
+  else if (p.get('q')) { $('q').value = p.get('q').slice(0, 40); search($('q').value.trim()); }
+})();
+</script>
+</body>
+</html>
