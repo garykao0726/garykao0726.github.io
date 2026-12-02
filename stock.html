@@ -115,8 +115,8 @@ footer p + p { margin-top: var(--s2); }
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbwTVsx8iJ8TbyxRrBC2FAhufp3tX5vfTj_hmdMV18mwVTIblU5W-CMOTdCChRo5b9SI/exec';
-// 門市電話與地址（中山、松菸、東門、台中園道：林果 LINE 官方帳號頁面，與 repair.html 一致）。
-// 南西店電話 02-6609-0221 取自 Gary 2026-12-02 提供的 Google 地圖截圖。新增門市時在這裡加一筆（名稱要和 Shopline 倉庫名稱一樣）；沒加的店只會顯示店名，沒有電話。
+// 門市電話與地址的「正本」是 Google 試算表《林果門市資訊》（stock-gas 的 action=stores 讀出來，載入時會覆蓋下面這份）。
+// 下面只是備援：試算表暫時讀不到時才用。新增門市請改試算表，不用改這裡（偶爾想同步備援再順手更新）。
 const STORES = {
   '中山店':       { label: '中山店',     phone: '02-25620991', addr: '台北市中山北路二段72巷18-1號' },
   '松菸店':       { label: '松菸店',     phone: '02-27635055', addr: '台北市忠孝東路四段553巷46弄9號' },
@@ -124,6 +124,17 @@ const STORES = {
   '台中店':       { label: '台中園道店', phone: '04-23013307', addr: '台中市西區向上路一段79巷52號' },
   '誠品生活南西': { label: '誠品生活南西', phone: '02-66090221', addr: '台北市中山區南京西路14號 4F' },
 };
+// 從試算表載入門市清單（key＝Shopline 倉庫名稱）。最多等 4 秒，失敗就沿用上面的備援，不影響查庫存。
+const storesReady = (async () => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await (await fetch(API + '?action=stores', { signal: ctl.signal })).json();
+    if (r && r.ok && r.stores && r.stores.length) {
+      Object.keys(STORES).forEach(k => delete STORES[k]);
+      r.stores.forEach(s => { STORES[s.warehouse] = { label: s.name, phone: s.phone, addr: s.addr, hours: s.hours }; });
+    }
+  } catch (e) { /* 用備援 */ } finally { clearTimeout(timer); }
+})();
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { prods: [], sel: {}, want: '' };
@@ -216,6 +227,7 @@ async function search(q, sku) {
   try { history.replaceState(null, '', u); } catch (e) {}
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
   try {
+    await storesReady;
     const r = await fetch(API + '?action=public&' + (sku ? 'sku=' + encodeURIComponent(sku) : 'q=' + encodeURIComponent(q)), { signal: ctl.signal });
     render(await r.json());
   } catch (e) {
