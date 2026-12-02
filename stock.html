@@ -120,13 +120,13 @@ footer p + p { margin-top: var(--s2); }
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbwTVsx8iJ8TbyxRrBC2FAhufp3tX5vfTj_hmdMV18mwVTIblU5W-CMOTdCChRo5b9SI/exec';
 // 門市電話與地址（中山、松菸、東門、台中園道：林果 LINE 官方帳號頁面，與 repair.html 一致）。
-// 南西店電話還沒確認：留空就不顯示電話按鈕，只顯示地圖。
+// 南西店電話 02-6609-0221 取自 Gary 2026-12-02 提供的 Google 地圖截圖。新增門市時在這裡加一筆（名稱要和 Shopline 倉庫名稱一樣）；沒加的店只會顯示店名，沒有電話。
 const STORES = {
   '中山店':       { label: '中山店',     phone: '02-25620991', addr: '台北市中山北路二段72巷18-1號' },
   '松菸店':       { label: '松菸店',     phone: '02-27635055', addr: '台北市忠孝東路四段553巷46弄9號' },
   '東門店':       { label: '東門店',     phone: '02-23512705', addr: '台北市金華街205號' },
   '台中店':       { label: '台中園道店', phone: '04-23013307', addr: '台中市西區向上路一段79巷52號' },
-  '誠品生活南西': { label: '誠品生活南西', phone: '',          addr: '台北市中山區南京西路14號 4F' },
+  '誠品生活南西': { label: '誠品生活南西', phone: '02-66090221', addr: '台北市中山區南京西路14號 4F' },
 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
