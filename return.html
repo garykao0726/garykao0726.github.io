@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>林果良品｜官網退貨</title>
+<title>林果良品｜官網退貨退款</title>
 <link rel="icon" href="/favicon.png" type="image/png">
 <script src="auth.js"></script>
 <script src="staff-session.js"></script>
@@ -120,6 +120,7 @@ label.f{display:block;font-size:13px;color:var(--text-secondary);margin-bottom:v
 pre.payload{background:var(--oringo-sand-light);padding:var(--space-4);font-size:12px;overflow:auto;border-radius:4px;margin-top:var(--space-3)}
 textarea.copybox{min-height:132px;font-size:14px;line-height:1.7}
 
+.acts{display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center;margin-top:var(--space-5)}
 .toast{position:fixed;left:50%;bottom:var(--space-6);transform:translateX(-50%);background:var(--oringo-dark);color:var(--surface);padding:var(--space-3) var(--space-5);
   border-radius:4px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99;box-shadow:0 2px 12px rgba(0,39,33,.08)}
 .toast.on{opacity:1}
@@ -138,7 +139,7 @@ textarea.copybox{min-height:132px;font-size:14px;line-height:1.7}
 <body>
 
 <header class="hdr">
-  <div class="brand"><b>ORINGO</b><span>官網退貨</span></div>
+  <div class="brand"><b>ORINGO</b><span>官網退貨退款</span></div>
   <div class="hdr-r">
     <span class="mode" id="mode">連線中…</span>
     <div class="who"><label for="staffName">經辦人</label><input id="staffName" maxlength="20" placeholder="你的名字"></div>
@@ -146,7 +147,7 @@ textarea.copybox{min-height:132px;font-size:14px;line-height:1.7}
 </header>
 
 <nav class="tabs">
-  <button class="tab on" data-tab="new">建立退貨</button>
+  <button class="tab on" data-tab="new">查單與送出</button>
   <button class="tab" data-tab="list">退貨進度<span class="n" id="openCount"></span></button>
 </nav>
 
@@ -234,12 +235,12 @@ async function api(method, action, params) {
   if (!r.success && /憑證|過期/.test(r.error || '')) {
     if (await OringoStaffSession.refresh()) r = await doCall(); // 後台拒絕這組憑證：丟掉快取重新取得
   }
-  if (r.mode) setMode(r.mode.live);
+  if (r.mode) setMode(r.mode.live, r.mode.sheetOn);
   return r;
 }
-function setMode(live) {
-  const m = $('mode'); m.className = 'mode' + (live ? ' live' : '');
-  m.textContent = live ? '正式模式' : '測試模式（不會真的建單）';
+function setMode(live, sheetOn) {
+  const m = $('mode'); m.className = 'mode' + (live && sheetOn ? ' live' : '');
+  m.textContent = `Shopline 建單：${live ? '正式' : '測試'}・記錄表：${sheetOn ? '會寫入' : '只預覽'}`;
 }
 const staffName = () => ($('staffName').value || '').trim();
 
@@ -280,7 +281,9 @@ function renderOrder() {
         <div><dt>下單日</dt><dd class="mono">${esc(o.createdAt)}</dd></div>
         ${o.parentOrderNumber ? `<div><dt>母訂單</dt><dd class="mono">${esc(o.parentOrderNumber)}</dd></div>` : ''}
       </dl></div>${dayHtml}</div>`;
-  if (o.blocked) h += `<div class="msg err">${esc(o.blocked)}，無法在這裡建立退貨單。</div>`;
+  if (o.blockedAll) h += `<div class="msg err">${esc(o.blockedAll)}。</div>`;
+  else if (o.blocked) h += `<div class="msg err">${esc(o.blocked)}，不能建立退貨單；如果是要退款，仍可登記到記錄表。</div>`;
+  h += recordStateHtml(o.record);
   o.warnings.forEach(w => { h += `<div class="msg">${esc(w)}</div>`; });
   h += `</div>`;
 
@@ -293,17 +296,17 @@ function renderOrder() {
     h += `</div>`;
   }
 
-  if (!o.blocked) {
+  if (!o.blockedAll) {
     h += `<div class="card"><h2>要退哪些商品</h2><div id="items">`;
     o.items.forEach((it, i) => {
       const opts = Array.from({ length: it.quantity }, (_, k) => `<option value="${k + 1}" ${k + 1 === it.quantity ? 'selected' : ''}>${k + 1}</option>`).join('');
-      h += `<div class="item"><input type="checkbox" data-i="${i}" ${o.items.length === 1 ? 'checked' : ''} aria-label="退這項">
+      h += `<div class="item"><input type="checkbox" data-i="${i}" ${o.items.length === 1 || o.status === 'cancelled' ? 'checked' : ''} aria-label="退這項">
         <div><div class="t">${esc(it.title)}</div><div class="s">${esc(it.spec)}${it.spec && it.sku ? '・' : ''}<span class="mono">${esc(it.sku)}</span></div></div>
         <select data-q="${i}" aria-label="數量">${opts}</select><div class="price">${esc(money(it.total))}</div></div>`;
     });
     h += `</div><hr class="hr"><div class="grid2">
       <div><label class="f" for="reason">退貨原因</label><select id="reason">${Object.entries(o.reasons).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></div>
-      <div><label class="f" for="remark">備註（會寫進 Shopline 退貨單，選填）</label><input id="remark" maxlength="200" placeholder="例如：想到門市看實際商品"></div>
+      <div><label class="f" for="remark">備註（寫進退貨單與記錄表，選填）</label><input id="remark" maxlength="200" placeholder="例如：想到門市看實際商品"></div>
     </div></div>`;
 
     h += `<div class="card"><h2>退款方式</h2>`;
@@ -319,27 +322,98 @@ function renderOrder() {
     } else {
       h += `<div class="sub">${esc(p.how)}。收到貨驗貨後再退，這裡不需要顧客提供帳號。</div>`;
     }
-    h += `</div>`;
+    h += `<div class="grid2" style="margin-top:var(--space-4)"><div><label class="f" for="amount">退款金額（只登記時使用；建退貨單以 Shopline 計算為準）</label>
+      <input id="amount" class="mono" inputmode="numeric" autocomplete="off"></div></div></div>`;
 
-    if (!d.withinDays) {
+    if (!d.withinDays && !o.blocked) {
       h += `<div class="card"><h2>超過 ${o.returnDays} 天，例外放行</h2>
         <label class="chk"><input type="checkbox" id="ov"><span>這張要例外放行</span></label>
         <label class="f" for="ovWhy">放行原因（必填，會留在紀錄）</label><input id="ovWhy" maxlength="200" placeholder="例如：主管同意、商品瑕疵"></div>`;
     }
-    h += `<div style="margin-top:var(--space-5)"><button class="btn" id="btnCreate">建立 7-11 退貨便退貨單</button></div>`;
+    if (o.record && o.record.rows.length) h += `<label class="chk"><input type="checkbox" id="newRow"><span>另開新的一列（同一張訂單第二次退款時才勾）</span></label>`;
+    h += `<div class="acts">${o.blocked ? '' : '<button class="btn" id="btnCreate">建立退貨便退貨單＋寫入記錄表</button>'}
+      <button class="btn ${o.blocked ? '' : 'ghost'}" id="btnRecord">只登記到記錄表（不建退貨單）</button>
+      <button class="btn link" id="btnAsk">複製詢問顧客的訊息</button></div>`;
   }
   $('orderArea').innerHTML = h;
   $('orderArea').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy, b.dataset.label));
   if ($('btnCreate')) $('btnCreate').onclick = doCreate;
+  if ($('btnRecord')) $('btnRecord').onclick = doRecord;
+  if ($('btnAsk')) $('btnAsk').onclick = () => copyText(askText(CUR), '詢問訊息');
+  if ($('amount')) {
+    $('amount').oninput = () => { $('amount').dataset.touched = '1'; };
+    $('orderArea').querySelectorAll('#items input, #items select').forEach(el => el.addEventListener('change', fillAmount));
+    fillAmount();
+  }
+}
+
+const BLANK_HINT = ['消費日期', '申退日期', '訂購人', '退款金額', '發票號碼', '付款方式', '購買商品', '退貨原因/備註說明', '匯款銀行', '帳戶名稱', '匯款帳號', '退貨經辦人'];
+function recordStateHtml(rec) {
+  if (!rec) return '';
+  if (!rec.available) return `<div class="msg err">讀不到記錄表：${esc(rec.error)}</div>`;
+  if (!rec.rows.length) return `<div class="msg">記錄表（${esc(rec.tab)}）還沒有這張訂單。</div>`;
+  return rec.rows.map(x => {
+    const bankNeeded = CUR && CUR.payment.needBank;
+    const miss = x.blanks.filter(f => BLANK_HINT.includes(f) && (bankNeeded || !['匯款銀行', '帳戶名稱', '匯款帳號'].includes(f)));
+    return `<div class="msg ok">記錄表第 ${esc(x.row)} 列已有這張訂單。${x.financeDone ? '財會已處理。' : miss.length ? '還空著：' + esc(miss.join('、')) : '營運欄位都填好了。'}</div>`;
+  }).join('');
+}
+function pickedItems() {
+  const items = [];
+  document.querySelectorAll('#items input[type=checkbox]').forEach(cb => {
+    if (cb.checked) { const i = +cb.dataset.i; items.push({ id: CUR.items[i].id, quantity: +document.querySelector(`[data-q="${i}"]`).value, index: i }); }
+  });
+  return items;
+}
+function fillAmount() {
+  const a = $('amount'); if (!a || a.dataset.touched) return;
+  const items = pickedItems();
+  const all = items.length === CUR.items.length && items.every(x => x.quantity === CUR.items[x.index].quantity);
+  const sum = items.reduce((s, x) => s + (Number(CUR.items[x.index].total) || 0) / CUR.items[x.index].quantity * x.quantity, 0);
+  a.value = !items.length ? '' : all ? CUR.total : Math.round(sum);
+}
+function readBank() {
+  return { holder: $('bHolder').value, name: $('bName').value, branch: $('bBranch').value, code: $('bCode').value, account: $('bAcct').value };
+}
+function askText(o) {
+  let t = `${o.customerName} 您好，這裡是林果良品。收到您訂單 ${o.number} 的退貨／退款需求，想跟您確認：\n1. 要退的商品與數量\n2. 退貨原因（例如尺寸不合，方便的話請告訴我們哪裡不合）`;
+  if (o.payment.needBank) t += `\n3. 退款匯款資料：戶名、銀行名稱、分行名稱、帳號`;
+  return t + `\n收到後我們就為您處理，謝謝。`;
+}
+function sheetHtml(s) {
+  if (!s) return '';
+  if (s.error) return `<div class="msg err">記錄表沒寫進去：${esc(s.error)}。請到「退貨進度」用「複製記錄表一列」手動貼上。</div>`;
+  const what = { exists: `第 ${s.row} 列已有這張訂單，沒有重複新增`, finance_done: `第 ${s.row} 列財會已處理，沒有更動；如果是第二次退款，請勾「另開新的一列」再送一次`, nochange: `第 ${s.row} 列要填的欄位都已經有資料，沒有更動` }[s.action];
+  if (what) return `<div class="msg">${esc(what)}。</div>`;
+  const verb = s.action === 'fill' ? `補第 ${s.row} 列的空格` : `新增在第 ${s.row} 列`;
+  const rows = s.fields.map(f => `<span class="k">${esc(f)}</span><span class="v">${esc(s.values[f])}</span><span></span>`).join('');
+  return `<div class="msg ${s.written ? 'ok' : ''}">${s.written ? '已寫入記錄表：' : '預覽（還沒寫進記錄表）：會'}${esc(verb)}${s.skipped && s.skipped.length ? '；這些欄位沒寫入：' + esc(s.skipped.join('、')) : ''}</div><div class="bankbox">${rows}</div>`;
+}
+async function doRecord() {
+  const o = CUR;
+  if (!staffName()) { toast('請先在右上角填你的名字'); $('staffName').focus(); return; }
+  const items = pickedItems();
+  if (!items.length) { toast('請至少勾一項要退的商品'); return; }
+  const body = { orderNumber: o.number, items: items, reasonKey: $('reason').value, remark: $('remark').value, staffName: staffName(),
+    refundAmount: Number($('amount').value.replace(/[^\d.]/g, '')), forceNew: !!($('newRow') && $('newRow').checked) };
+  if (!(body.refundAmount > 0)) { toast('請填退款金額'); $('amount').focus(); return; }
+  if (o.payment.needBank) {
+    body.bank = readBank();
+    if (body.bank.account.trim() && (!body.bank.holder.trim() || !body.bank.name.trim())) { toast('有填帳號就要一起填戶名和銀行'); return; }
+  }
+  const btn = $('btnRecord'), label = btn.textContent; btn.disabled = true; btn.textContent = '送出中…';
+  try {
+    const r = await api('POST', 'recordOnly', body);
+    $('resultArea').innerHTML = r.success ? `<div class="card"><h2>${r.sheet.written ? '已送出' : '送出結果'}</h2>${sheetHtml(r.sheet)}</div>` : '<div class="msg err">' + esc(r.error) + '</div>';
+  } catch (e) {
+    $('resultArea').innerHTML = '<div class="msg err">連線失敗：' + esc(e.message || e) + '（請先查一次這張訂單，看記錄表有沒有寫進去）</div>';
+  } finally { btn.disabled = false; btn.textContent = label; $('resultArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 }
 
 async function doCreate() {
   const o = CUR;
   if (!staffName()) { toast('請先在右上角填你的名字'); $('staffName').focus(); return; }
-  const items = [];
-  document.querySelectorAll('#items input[type=checkbox]').forEach(cb => {
-    if (cb.checked) { const i = +cb.dataset.i; items.push({ id: o.items[i].id, quantity: +document.querySelector(`[data-q="${i}"]`).value }); }
-  });
+  const items = pickedItems();
   if (!items.length) { toast('請至少勾一項要退的商品'); return; }
   const body = { orderNumber: o.number, items: items, reasonKey: $('reason').value, remark: $('remark').value, staffName: staffName() };
   if (o.hasActiveReturn) {
@@ -351,7 +425,7 @@ async function doCreate() {
     body.overrideReason = $('ovWhy').value.trim();
   }
   if (o.payment.needBank) {
-    body.bank = { holder: $('bHolder').value, name: $('bName').value, branch: $('bBranch').value, code: $('bCode').value, account: $('bAcct').value };
+    body.bank = readBank();
     if (!body.bank.holder.trim() || !body.bank.name.trim() || !body.bank.account.trim()) { toast('請填戶名、銀行、帳號'); return; }
   }
   const btn = $('btnCreate'); btn.disabled = true; btn.textContent = '建立中…';
@@ -360,13 +434,13 @@ async function doCreate() {
     if (!r.success) { $('resultArea').innerHTML = '<div class="msg err">' + esc(r.error) + '</div>'; return; }
     if (r.dryRun) {
       $('resultArea').innerHTML = `<div class="card"><h2>測試模式：沒有真的建單</h2><div class="msg">${esc(r.note)}</div>
-        <pre class="payload">${esc(JSON.stringify(r.payload, null, 2))}</pre></div>`;
+        ${sheetHtml(r.sheet)}<pre class="payload">${esc(JSON.stringify(r.payload, null, 2))}</pre></div>`;
       return;
     }
     renderCreated(r, o);
   } catch (e) {
     $('resultArea').innerHTML = '<div class="msg err">連線失敗：' + esc(e.message || e) + '（請先到「退貨進度」確認有沒有建成功，避免重複建單）</div>';
-  } finally { btn.disabled = false; btn.textContent = '建立 7-11 退貨便退貨單'; }
+  } finally { btn.disabled = false; btn.textContent = '建立退貨便退貨單＋寫入記錄表'; }
 }
 
 function customerNotice(r, o) {
@@ -382,6 +456,7 @@ function renderCreated(r, o) {
       <div><dt>退貨便代碼</dt><dd class="mono">${esc(r.trackingNumber || '（見顧客信箱）')}</dd></div>
       <div><dt>退款金額</dt><dd class="mono">${esc(money(r.returnTotal))}</dd></div>
     </div>
+    ${sheetHtml(r.sheet)}
     <div class="msg ok">Shopline 會寄信給顧客；沒收到信的話，把下面這段傳給顧客就可以了。</div>
     <label class="f" for="notice" style="margin-top:var(--space-4)">通知顧客的文字（可直接改）</label>
     <textarea id="notice" class="copybox">${esc(customerNotice(r, o))}</textarea>
@@ -511,7 +586,7 @@ window.addEventListener('DOMContentLoaded', () => {
   $('btnReload').onclick = loadList;
   $('showAll').onchange = renderList;
 
-  fetch(GAS_URL + '?action=ping', { cache: 'no-store' }).then(r => r.json()).then(r => { if (r && r.success) setMode(r.live); }).catch(() => { $('mode').textContent = '無法連線'; });
+  fetch(GAS_URL + '?action=ping', { cache: 'no-store' }).then(r => r.json()).then(r => { if (r && r.success) setMode(r.live, r.sheetOn); }).catch(() => { $('mode').textContent = '無法連線'; });
 
   if (isAlreadyLoggedIn()) startStaffSession();
   else document.addEventListener('oriAuthComplete', () => startStaffSession(), { once: true });
