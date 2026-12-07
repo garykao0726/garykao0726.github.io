@@ -110,6 +110,29 @@ body{background:var(--bg);font-family:'Noto Sans TC',sans-serif;color:var(--text
 .guard-msg h2{font-size:1.1rem;margin-bottom:8px}
 .guard-msg p{font-size:.83rem;color:var(--text-muted)}
 
+/* 同步狀態列（2026-12-07）：名單只顯示後端確認過的資料 */
+.sync-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;font-size:.8rem;margin-bottom:16px;border:1px solid var(--border2);background:#fff;color:var(--text)}
+.sync-bar .dot{width:9px;height:9px;border-radius:50%;background:var(--text-muted);flex-shrink:0}
+.sync-bar.ok .dot{background:var(--pos)}
+.sync-bar.busy{background:#fffbe6;border-color:rgba(183,119,13,.35)}
+.sync-bar.busy .dot{background:var(--warn);animation:syncpulse 1s infinite}
+.sync-bar.error{background:#fdecea;border-color:rgba(192,57,43,.4);color:var(--neg)}
+.sync-bar.error .dot{background:var(--neg)}
+.sync-bar button{margin-left:auto;padding:5px 12px;border-radius:6px;border:1px solid var(--border2);background:#fff;color:var(--text);font-size:.75rem;font-family:'Noto Sans TC',sans-serif;cursor:pointer}
+.sync-bar button:hover{border-color:var(--green);color:var(--green)}
+@keyframes syncpulse{50%{opacity:.3}}
+.table-wrap.locked{opacity:.6;pointer-events:none}
+.table-wrap tr.pending td{background:#fffbe6}
+.table-wrap tr.deleting .user-name,.table-wrap tr.deleting .user-email{text-decoration:line-through;opacity:.6}
+.table-wrap tr.just-saved td{background:#e8f4ef}
+.pend-tag,.saved-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:.68rem;font-weight:700;vertical-align:middle}
+.pend-tag{background:#fde9a8;color:#7a5200}
+.saved-tag{background:#c9e8d6;color:var(--pos)}
+.table-empty{text-align:center;color:var(--text-muted);padding:34px 14px!important}
+.btn-add:disabled{opacity:.45;cursor:not-allowed}
+.modal-err{display:none;margin-top:6px;padding:9px 12px;border-radius:8px;background:#fdecea;color:var(--neg);font-size:.8rem;line-height:1.5}
+.saving-toast.err{background:var(--neg)}
+
 /* Saving indicator */
 .saving-toast{position:fixed;bottom:24px;right:24px;background:var(--green);color:#fff;padding:10px 18px;border-radius:8px;font-size:.82rem;box-shadow:0 4px 16px rgba(0,0,0,.2);transition:opacity .3s;z-index:9999}
 </style>
@@ -138,12 +161,14 @@ body{background:var(--bg);font-family:'Noto Sans TC',sans-serif;color:var(--text
       <button class="btn-add" id="migrate-btn" style="display:none;background:var(--rust)" onclick="migrateExistingUsers()">
         套用簡化政策
       </button>
-      <button class="btn-add" onclick="openAddModal()">
+      <button class="btn-add" id="add-btn" onclick="openAddModal()" disabled>
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         邀請使用者
       </button>
     </div>
   </div>
+
+  <div class="sync-bar busy" id="sync-bar" role="status" aria-live="polite"><span class="dot"></span><span>載入名單中…</span></div>
 
   <div class="stats-row" id="stats-row"></div>
 
@@ -197,6 +222,7 @@ body{background:var(--bg);font-family:'Noto Sans TC',sans-serif;color:var(--text
         <option value="manager">主管 — 所有權限（含財務報表、官網優惠）</option>
       </select>
     </div>
+    <div class="modal-err" id="modal-err" role="alert"></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
       <button class="btn-save" onclick="saveUser()">儲存</button>
@@ -223,25 +249,19 @@ function permsFor(isManager) {
 }
 function isManagerUser(u) { return !!(u.perms && u.perms.finance); }
 
-// 初始使用者資料（之後從 GAS 讀取最新名單）
-let USERS = [
-  { id:1,  name:'Gary Kao',       email:'gary@oringoshoes.com',       role:'admin',   active:true, perms:permsFor(true) },
-  { id:2,  name:'杜衣倢',          email:'gill.tu@oringoshoes.com',     role:'manager', active:true, perms:permsFor(true) },
-  { id:3,  name:'江選忠',          email:'ray.chiang@oringoshoes.com',  role:'manager', active:true, perms:permsFor(true) },
-  { id:4,  name:'曾信儒',          email:'rintseng@oringoshoes.com',    role:'manager', active:true, perms:permsFor(true) },
-  { id:5,  name:'楊茜雯',          email:'qianwen@oringoshoes.com',     role:'manager', active:true, perms:permsFor(true) },
-  { id:6,  name:'Steve',          email:'steve05315@gmail.com',       role:'manager', active:true, perms:permsFor(true) },
-  { id:7,  name:'惠貞',           email:'erin.chen@oringoshoes.com',   role:'general', active:true, perms:permsFor(false) },
-  { id:8,  name:'黃筱凌',          email:'linda@oringoshoes.com',       role:'general', active:true, perms:permsFor(false) },
-  { id:9,  name:'鄭宇志',          email:'miller@oringoshoes.com',      role:'general', active:true, perms:permsFor(false) },
-  { id:10, name:'建威',           email:'wei.chen@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-  { id:11, name:'林果倉管-惠美',    email:'wh@oringoshoes.com',          role:'general', active:true, perms:permsFor(false) },
-  { id:12, name:'中山店',          email:'store.zs@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-  { id:13, name:'台中店',          email:'store.tc@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-  { id:14, name:'東門店',          email:'store.dm@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-  { id:15, name:'松菸店',          email:'store.sy@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-  { id:16, name:'新店店',          email:'store.xd@oringoshoes.com',    role:'general', active:true, perms:permsFor(false) },
-];
+/* ══════════════════════════════════════════
+   名單狀態（2026-12-07 重寫）
+   原則：畫面上的名單只放「後端確認過」的資料，不再內建預設名單。
+   以前後端壞掉時會顯示寫死的預設名單、新增的人只存在畫面上，
+   而且後端回非 JSON 也會顯示「已儲存」，看起來存進去了其實沒有（2026-12-07 凱傑事件）。
+══════════════════════════════════════════ */
+let USERS = [];
+let LOAD = { state: 'loading', msg: '', at: null };   // loading | ok | error
+let BUSY = false;                                      // 有一筆寫入進行中；同一時間只做一筆，避免互相覆蓋
+const PENDING = new Map();                             // 使用者 id → 「儲存中…」「刪除中…」
+let PENDING_ADD = null;                                // 新增中、後端還沒確認的人 { name, email, idLabel }
+let JUST_SAVED = '';                                   // 剛確認儲存的 email（短暫標示）
+let loadInflight = null;
 
 /* ══════════════════════════════════════════
    官網優惠設定：誰可以編輯（2026-10-14）
@@ -307,17 +327,25 @@ async function syncPromo(emails, allow) {
   } catch (e) { showToast('❌ 官網優惠權限同步失敗：' + e.message); loadPromoEditors(); return false; }
 }
 async function setIdentity(id, val) {
-  const u = USERS.find(x => x.id === id); if (!u) return;
-  const em = (u.email || '').toLowerCase();
+  const u = USERS.find(x => sameId(x.id, id)); if (!u) return;
+  const em = lower(u.email);
+  if (BUSY) { renderTable(); return; }
   if (em === ADMIN_EMAIL) { renderTable(); return; }
   if (val === 'marketing' && PROMO.state !== 'ok') { showToast('❌ 官網優惠系統目前連不上，暫時無法設定「行銷部」'); renderTable(); return; }
+  if (LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法儲存變更'); renderTable(); return; }
   const mgr = val === 'manager';
+  const snapshot = cloneUsers(), wantActive = !!u.active, uid = u.id, uname = u.name, uemail = u.email;
   u.perms = permsFor(mgr);
   u.role = mgr ? 'manager' : 'general';
-  renderTable(); renderStats();
-  await saveToGAS({ action: 'updateUser', id: u.id, name: u.name, email: u.email, role: u.role, perms: u.perms });
-  if (PROMO.state === 'ok') await syncPromo([em], val !== 'general');   // 行銷部與主管：開通；一般成員：撤銷
-  renderStats(); renderTable();
+  PENDING.set(String(uid), '儲存中…');
+  renderAll();
+  // 一定要帶 active：後端 updateUser 沒收到 active 會當成「啟用」，改身分就會把已停用的人重新開通
+  const r = await commitChange(
+    [{ action: 'updateUser', id: uid, name: uname, email: uemail, role: mgr ? 'manager' : 'general', perms: permsFor(mgr), active: wantActive }],
+    list => { const x = list.find(y => sameId(y.id, uid)); return !!x && !!(x.perms && x.perms.finance) === mgr && !!x.active === wantActive; },
+    { snapshot, highlight: em });
+  if (r.ok && PROMO.state === 'ok') await syncPromo([em], val !== 'general');   // 行銷部與主管：開通；一般成員：撤銷
+  renderAll();
 }
 async function loadPromoEditors() {
   PROMO = { state: 'loading', editors: new Set(), msg: '' }; renderTable(); renderStats();
@@ -407,59 +435,135 @@ document.addEventListener('oriAuthComplete', e => {
 });
 
 /* ══════════════════════════════════════════
-   GAS 資料載入（待 GAS_URL 設定後啟用）
+   後端讀寫
 ══════════════════════════════════════════ */
-async function loadFromGAS() {
-  if (!GAS_URL) return; // 尚未部署，使用本機預設資料
-  try {
-    const res = await fetch(GAS_URL + '?action=getUsers');
-    const data = await res.json();
-    if (data.users) {
-      USERS = data.users;
-      USERS_LIVE = true;
-      renderStats();
-      renderTable();
-      maybeShowMigrateBtn();
-      maybeReconcilePromo();   // 使用者名單載入成功後，若官網優惠名單也好了，就自動對齊（兩個載入同時進行，誰後完成誰觸發）
-    }
-  } catch(e) {
-    console.warn('GAS 連線失敗，使用本機資料', e);
-  }
+const lower = s => String(s || '').trim().toLowerCase();
+const hhmmss = d => d ? d.toLocaleTimeString('zh-TW', { hour12: false }) : '';
+const cloneUsers = () => JSON.parse(JSON.stringify(USERS));
+const sameId = (a, b) => String(a) === String(b);
+
+function describeBackendError(msg) {
+  msg = String(msg || '');
+  if (/SpreadsheetApp|authoriz|permission|權限/i.test(msg) && !/無管理員權限/.test(msg))
+    return '後端對試算表的授權失效了（需在 Apps Script 重新授權）';
+  return msg;
 }
 
-async function saveToGAS(payload) {
-  if (!GAS_URL) {
-    showToast('⚠️ GAS 尚未部署，變更僅儲存於本頁');
-    return false;
+function renderAll() { renderSync(); renderStats(); renderTable(); maybeShowMigrateBtn(); }
+
+function renderSync() {
+  const bar = document.getElementById('sync-bar'); if (!bar) return;
+  const n = USERS.length;
+  let cls, html;
+  if (BUSY) {
+    cls = 'busy';
+    html = '<span class="dot"></span><span>儲存中…後端回應較慢（約 5–10 秒），確認後才算完成，請先不要關閉頁面</span>';
+  } else if (LOAD.state === 'loading') {
+    cls = 'busy';
+    html = '<span class="dot"></span><span>' + (n ? '重新讀取名單中…' : '載入名單中…後端約需 3–5 秒') + '</span>';
+  } else if (LOAD.state === 'ok') {
+    cls = 'ok';
+    html = '<span class="dot"></span><span>已連線後端・共 ' + n + ' 人・最後同步 ' + hhmmss(LOAD.at) + '</span><button onclick="loadFromGAS({manual:true})">重新整理名單</button>';
+  } else {
+    cls = 'error';
+    html = '<span class="dot"></span><span><b>讀不到後端名單：</b>' + escHtml(LOAD.msg) + '。'
+         + (n ? '下方是 ' + hhmmss(LOAD.at) + ' 的舊資料，可能已過期；' : '下方沒有資料不代表名單是空的；')
+         + '在恢復前新增／刪除都不會儲存。</span><button onclick="loadFromGAS({manual:true})">重試</button>';
   }
+  bar.className = 'sync-bar ' + cls;
+  bar.innerHTML = html;
+  const add = document.getElementById('add-btn'); if (add) add.disabled = BUSY || LOAD.state !== 'ok';
+  const tw = document.querySelector('.table-wrap'); if (tw) tw.classList.toggle('locked', BUSY || LOAD.state === 'error');   // 儲存中、或讀不到後端時，舊資料不能操作
+}
+
+function loadFromGAS(opts) {
+  opts = (opts && typeof opts === 'object' && !opts.target) ? opts : {};
+  if (BUSY && !opts.fromCommit) return Promise.resolve(false);
+  if (loadInflight) return loadInflight;
+  loadInflight = doLoad(opts).finally(() => { loadInflight = null; });
+  return loadInflight;
+}
+
+async function doLoad(opts) {
+  if (!opts.silent) { LOAD = { state: 'loading', msg: '', at: LOAD.at }; renderSync(); renderTable(); }
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch(GAS_URL + '?action=getUsers&_=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+    let data; try { data = await res.json(); } catch (e) { throw new Error('後端沒有回傳名單（可能授權失效或部署有誤）'); }
+    if (!data || !Array.isArray(data.users)) throw new Error(describeBackendError(data && data.error) || '後端回傳格式不正確');
+    USERS = data.users; USERS_LIVE = true;
+    LOAD = { state: 'ok', msg: '', at: new Date() };
+    renderAll();
+    maybeReconcilePromo();   // 使用者名單載入成功後，若官網優惠名單也好了，就自動對齊（兩個載入同時進行，誰後完成誰觸發）
+    if (opts.manual) showToast('✅ 已重新讀取名單（共 ' + USERS.length + ' 人）');
+    return true;
+  } catch (e) {
+    USERS_LIVE = false;
+    LOAD = { state: 'error', msg: e.name === 'AbortError' ? '連線逾時（超過 25 秒沒有回應）' : (e.message || '連線失敗'), at: LOAD.at };
+    renderAll();
+    return false;
+  } finally { clearTimeout(timer); }
+}
+
+// 送一筆寫入。回傳 { ok:true } 或 { ok:false, error }。一定要後端明確回 success:true 才算成功。
+async function postToGAS(payload) {
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     // 用 text/plain 避免觸發 CORS 預檢（application/json 會讓 Apps Script POST 被瀏覽器擋下）
     const res = await fetch(GAS_URL, {
-      method:'POST',
-      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...payload, adminEmail: currentAdminEmail }),
-      redirect:'follow'
+      redirect: 'follow',
+      signal: ctrl.signal
     });
-    const data = await res.json().catch(()=>({}));
-    if (data && data.error) { showToast('❌ ' + data.error); return false; }
-    showToast('✅ 已儲存');
-    return true;
-  } catch(e) {
-    showToast('❌ 儲存失敗，請重試');
-    return false;
-  }
+    let data; try { data = await res.json(); } catch (e) { return { ok: false, error: '後端沒有回應（可能授權失效），這筆沒有儲存' }; }
+    if (data && data.error) return { ok: false, error: describeBackendError(data.error) };
+    if (!data || data.success !== true) return { ok: false, error: '後端回覆格式不正確，這筆可能沒有儲存' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.name === 'AbortError' ? '連線逾時，無法確認是否已儲存' : '連線失敗，這筆沒有儲存' };
+  } finally { clearTimeout(timer); }
+}
+
+// 寫入 → 重新讀取後端 → 核對。畫面一律以重新讀到的後端資料為準；失敗時自動還原成改之前。
+async function commitChange(payloads, verify, opts) {
+  opts = opts || {};
+  BUSY = true; renderAll();
+  let post = { ok: true };
+  for (const p of payloads) { post = await postToGAS(p); if (!post.ok) break; }
+  if (loadInflight) { try { await loadInflight; } catch (e) {} }   // 別拿寫入前就發出的舊讀取結果來核對
+  const reloaded = await loadFromGAS({ silent: true, fromCommit: true });
+  BUSY = false; PENDING.clear(); PENDING_ADD = null;
+  if (!reloaded && opts.snapshot) USERS = opts.snapshot;   // 讀不回後端時，畫面不要留著沒確認的修改，還原成改之前
+  let msg = '';
+  if (!post.ok) msg = post.error;
+  else if (!reloaded) msg = '已送出，但重新讀取名單失敗，無法確認有沒有儲存，請按「重試」';
+  else if (verify && !verify(USERS)) msg = '後端回覆成功，但重新讀取後沒有看到這筆變更，請再試一次';
+  if (!msg && opts.highlight) JUST_SAVED = lower(opts.highlight);
+  renderAll();
+  if (!msg) { showToast('✅ 已儲存並確認（名單共 ' + USERS.length + ' 人）'); if (JUST_SAVED) flashSaved(); }
+  else showToast('❌ ' + msg, 7000);
+  return { ok: !msg, error: msg };
+}
+
+function flashSaved() {
+  setTimeout(() => { const el = document.querySelector('tr.just-saved'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+  setTimeout(() => { JUST_SAVED = ''; renderTable(); }, 6000);
 }
 
 /* ══════════════════════════════════════════
    Stats
 ══════════════════════════════════════════ */
 function renderStats() {
+  const known = USERS.length > 0 || LOAD.state === 'ok';
+  const N = v => known ? v : '—';
   const active = USERS.filter(u => u.active);
   const stats = [
-    { num: USERS.length,                              label: '總使用者' },
-    { num: active.length,                             label: '已啟用' },
-    { num: USERS.filter(isManagerUser).length,        label: '主管' },
-    { num: PROMO.state === 'ok' ? USERS.filter(u => identityOf(u) === 'marketing').length : '—', label: '行銷部' },
+    { num: N(USERS.length),                           label: '總使用者' },
+    { num: N(active.length),                          label: '已啟用' },
+    { num: N(USERS.filter(isManagerUser).length),     label: '主管' },
+    { num: known && PROMO.state === 'ok' ? USERS.filter(u => identityOf(u) === 'marketing').length : '—', label: '行銷部' },
   ];
   document.getElementById('stats-row').innerHTML = stats.map(s => `
     <div class="stat-card">
@@ -481,61 +585,77 @@ function setFinFilter(btn, f) {
 }
 
 function renderTable() {
+  const tb = document.getElementById('user-tbody'); if (!tb) return;
   const q = document.getElementById('search-input').value.toLowerCase();
   const filtered = USERS.filter(u => {
     const idn = identityOf(u);
     const matchFin = finFilter === 'all' || (finFilter === 'finance' ? idn === 'manager' : finFilter === 'marketing' ? idn === 'marketing' : idn === 'general');
-    const matchQ = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    const matchQ = !q || String(u.name || '').toLowerCase().includes(q) || String(u.email || '').toLowerCase().includes(q);
     return matchFin && matchQ;
   });
 
-  document.getElementById('user-tbody').innerHTML = filtered.map(u => `
-    <tr>
+  const rows = [];
+  if (PENDING_ADD) {
+    rows.push(`
+    <tr class="pending">
+      <td><div class="user-cell"><span class="user-name">${escHtml(PENDING_ADD.name)}<span class="pend-tag">新增中…</span></span><span class="user-email">${escHtml(PENDING_ADD.email)}</span></div></td>
+      <td><span class="status-label">${escHtml(PENDING_ADD.idLabel)}</span></td>
+      <td><span class="status-label">等待後端確認</span></td>
+      <td></td>
+    </tr>`);
+  }
+  filtered.forEach(u => {
+    const pend = PENDING.get(String(u.id));
+    const saved = JUST_SAVED && lower(u.email) === JUST_SAVED;
+    const cls = [pend ? 'pending' : '', pend && /刪除/.test(pend) ? 'deleting' : '', saved ? 'just-saved' : ''].filter(Boolean).join(' ');
+    rows.push(`
+    <tr data-email="${escHtml(lower(u.email))}" class="${cls}">
       <td>
         <div class="user-cell">
-          <span class="user-name">${u.name}</span>
-          <span class="user-email">${u.email}</span>
+          <span class="user-name">${escHtml(u.name)}${pend ? `<span class="pend-tag">${escHtml(pend)}</span>` : ''}${saved && !pend ? '<span class="saved-tag">✓ 已儲存</span>' : ''}</span>
+          <span class="user-email">${escHtml(u.email)}</span>
         </div>
       </td>
       <td>${identityCell(u)}</td>
       <td>
-        <div class="status-toggle" onclick="toggleActive(${u.id},this)">
+        <div class="status-toggle" onclick="toggleActive(${Number(u.id)})">
           <div class="toggle-switch ${u.active ? 'on' : ''}"></div>
           <span class="status-label">${u.active ? '已啟用' : '已停用'}</span>
         </div>
       </td>
       <td>
         <div class="action-btns">
-          <button class="btn-edit" onclick="openEditModal(${u.id})">編輯</button>
-          <button class="btn-del" onclick="deleteUser(${u.id})">刪除</button>
+          <button class="btn-edit" onclick="openEditModal(${Number(u.id)})">編輯</button>
+          <button class="btn-del" onclick="deleteUser(${Number(u.id)})">刪除</button>
         </div>
       </td>
-    </tr>`).join('');
+    </tr>`);
+  });
+
+  if (!rows.length) {
+    const msg = LOAD.state === 'loading' ? '載入名單中…（後端約需 3–5 秒）'
+              : LOAD.state === 'error'   ? '無法載入名單，請看上方紅色說明'
+              : USERS.length             ? '沒有符合的使用者' : '名單是空的';
+    rows.push(`<tr><td colspan="4" class="table-empty">${msg}</td></tr>`);
+  }
+  tb.innerHTML = rows.join('');
 }
 
-async function toggleManager(id) {
-  const user = USERS.find(u => u.id === id);
+async function toggleActive(id) {
+  if (BUSY) return;
+  const user = USERS.find(u => sameId(u.id, id));
   if (!user) return;
-  const next = !isManagerUser(user);
-  user.perms = permsFor(next);
-  user.role = next ? 'manager' : 'general';
-  renderTable();
-  renderStats();
-  await saveToGAS({ action: 'updateUser', id: user.id, name: user.name, email: user.email, role: user.role, perms: user.perms });
-}
-
-async function toggleActive(id, toggleEl) {
-  const user = USERS.find(u => u.id === id);
-  if (!user) return;
-  user.active = !user.active;
-  const sw = toggleEl.querySelector('.toggle-switch');
-  const lbl = toggleEl.querySelector('.status-label');
-  sw.className = `toggle-switch ${user.active ? 'on' : ''}`;
-  lbl.textContent = user.active ? '已啟用' : '已停用';
-  renderStats();
-  await saveToGAS({ action: 'updateActive', id, value: user.active });
-  if (!user.active) await syncPromo([user.email], false);   // 停用的人不能再改官網
-  renderStats(); renderTable();
+  if (LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法儲存變更'); return; }
+  const snapshot = cloneUsers(), email = lower(user.email), want = !user.active;
+  user.active = want;
+  PENDING.set(String(id), want ? '啟用中…' : '停用中…');
+  renderAll();
+  const r = await commitChange(
+    [{ action: 'updateActive', id, value: want }],
+    list => { const u = list.find(x => sameId(x.id, id)); return !!u && !!u.active === want; },
+    { snapshot, highlight: email });
+  if (r.ok && !want && !USERS.some(u => u.active && lower(u.email) === email)) await syncPromo([email], false);   // 停用的人不能再改官網
+  renderAll();
 }
 
 /* ══════════════════════════════════════════
@@ -549,21 +669,19 @@ function maybeShowMigrateBtn() {
 }
 
 async function migrateExistingUsers() {
+  if (BUSY || LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法套用'); return; }
   if (!confirm('會把名單內每一個人的「運營／商品／行銷／SEO」頁面權限打開（財務權限維持不變）。確定套用？')) return;
-  const btn = document.getElementById('migrate-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '套用中…'; }
-  let ok = true;
-  for (const u of USERS) {
+  const snapshot = cloneUsers();
+  const payloads = USERS.map(u => {
     const mgr = isManagerUser(u);
-    u.perms = permsFor(mgr);
-    u.role = mgr ? 'manager' : 'general';
-    const r = await saveToGAS({ action: 'updateUser', id: u.id, name: u.name, email: u.email, role: u.role, perms: u.perms });
-    if (!r) ok = false;
-  }
-  if (btn) { btn.disabled = false; btn.textContent = '✅ 已套用簡化政策'; btn.style.display = 'none'; }
-  showToast(ok ? `✅ 已幫 ${USERS.length} 人套用簡化政策` : '❌ 部分套用失敗，請重試');
-  renderTable();
-  renderStats();
+    return { action: 'updateUser', id: u.id, name: u.name, email: u.email, role: mgr ? 'manager' : 'general', perms: permsFor(mgr), active: !!u.active };
+  });
+  USERS.forEach(u => PENDING.set(String(u.id), '套用中…'));
+  renderAll();
+  const r = await commitChange(payloads,
+    list => list.every(u => OPEN_PAGES.every(k => !(u.perms && u.perms[k] === false))),
+    { snapshot });
+  if (r.ok) showToast(`✅ 已幫 ${USERS.length} 人套用簡化政策`);
 }
 
 /* ══════════════════════════════════════════
@@ -572,25 +690,34 @@ async function migrateExistingUsers() {
 let editingId = null;
 let editingOldEmail = null;
 
+function showModalErr(msg) {
+  const el = document.getElementById('modal-err'); if (!el) return;
+  el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+}
+
 function openAddModal() {
+  if (BUSY || LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法新增'); return; }
   editingId = null;
   editingOldEmail = null;
   document.getElementById('modal-title').textContent = '新增使用者';
   document.getElementById('f-name').value = '';
   document.getElementById('f-email').value = '';
   document.getElementById('f-role').value = 'general';
+  showModalErr('');
   document.getElementById('modal').style.display = 'flex';
 }
 
 function openEditModal(id) {
-  const user = USERS.find(u => u.id === id);
+  if (BUSY || LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法編輯'); return; }
+  const user = USERS.find(u => sameId(u.id, id));
   if (!user) return;
-  editingId = id;
-  editingOldEmail = (user.email || '').toLowerCase();
+  editingId = user.id;
+  editingOldEmail = lower(user.email);
   document.getElementById('modal-title').textContent = '編輯使用者';
   document.getElementById('f-name').value = user.name;
   document.getElementById('f-email').value = user.email;
   document.getElementById('f-role').value = identityOf(user);
+  showModalErr('');
   document.getElementById('modal').style.display = 'flex';
 }
 
@@ -598,58 +725,97 @@ function closeModal() {
   document.getElementById('modal').style.display = 'none';
 }
 
+// 儲存失敗時把視窗打開並帶回剛填的內容，不讓人重打
+function reopenModal(form, err) {
+  editingId = form.editingId; editingOldEmail = form.oldEmail;
+  document.getElementById('modal-title').textContent = form.editingId ? '編輯使用者' : '新增使用者';
+  document.getElementById('f-name').value = form.name;
+  document.getElementById('f-email').value = form.email;
+  document.getElementById('f-role').value = form.roleSel;
+  showModalErr(err);
+  document.getElementById('modal').style.display = 'flex';
+}
+
 async function saveUser() {
+  if (BUSY) return;
   const name  = document.getElementById('f-name').value.trim();
   const email = document.getElementById('f-email').value.trim().toLowerCase();
   const roleSel = document.getElementById('f-role').value; // 'manager' | 'marketing' | 'general'
-  const role  = roleSel === 'manager' ? 'manager' : 'general';   // 後端只認 主管／一般；「行銷部」記在官網優惠系統的名單
-  const perms = permsFor(roleSel === 'manager');
+  const mgr   = roleSel === 'manager';
+  const role  = mgr ? 'manager' : 'general';   // 後端只認 主管／一般；「行銷部」記在官網優惠系統的名單
+  const perms = permsFor(mgr);
 
-  if (!name || !email) { alert('請填寫姓名與 Email'); return; }
-  if (!email.includes('@')) { alert('Email 格式不正確'); return; }
-  if (roleSel === 'marketing' && PROMO.state !== 'ok') { alert('官網優惠系統目前連不上，暫時無法設定「行銷部」。請稍後再試。'); return; }
+  if (!name || !email) { showModalErr('請填寫姓名與 Email'); return; }
+  if (!email.includes('@')) { showModalErr('Email 格式不正確'); return; }
+  if (roleSel === 'marketing' && PROMO.state !== 'ok') { showModalErr('官網優惠系統目前連不上，暫時無法設定「行銷部」。請稍後再試。'); return; }
+  if (LOAD.state !== 'ok') { showModalErr('目前讀不到後端名單，無法儲存。請先看頁面上方的紅色說明。'); return; }
+  const dup = (!editingId || email !== editingOldEmail) && USERS.find(u => lower(u.email) === email && !sameId(u.id, editingId));
+  if (dup) { showModalErr('名單裡已經有 ' + email + '（' + dup.name + '），不需要重複加入。'); return; }
 
-  if (editingId) {
-    const user = USERS.find(u => u.id === editingId);
-    Object.assign(user, { name, email, role, perms });
-    await saveToGAS({ action: 'updateUser', id: editingId, name, email, role, perms });
+  const form = { editingId, oldEmail: editingOldEmail, name, email, roleSel };
+  const snapshot = cloneUsers();
+  let payload, verify;
+  if (form.editingId) {
+    const u = USERS.find(x => sameId(x.id, form.editingId)); if (!u) return;
+    const id = u.id, wantActive = !!u.active;
+    Object.assign(u, { name, email, role, perms });
+    PENDING.set(String(id), '儲存中…');
+    // 一定要帶 active：後端 updateUser 沒收到 active 會當成「啟用」，等於改個身分就把已停用的人重新開通
+    payload = { action: 'updateUser', id, name, email, role, perms, active: wantActive };
+    verify = list => { const r = list.find(x => sameId(x.id, id)); return !!r && lower(r.email) === email && r.name === name && !!(r.perms && r.perms.finance) === mgr && !!r.active === wantActive; };
   } else {
-    const newUser = { id: Date.now(), name, email, role, active: true, perms };
-    USERS.push(newUser);
-    await saveToGAS({ action: 'addUser', name, email, role, perms });
+    PENDING_ADD = { name, email, idLabel: roleSel === 'manager' ? '💰 主管' : roleSel === 'marketing' ? '行銷部' : '一般成員' };
+    payload = { action: 'addUser', name, email, role, perms };
+    verify = list => list.some(x => lower(x.email) === email);
   }
+  closeModal();      // 立刻關掉視窗、表格馬上出現「儲存中」的那一列；失敗會自動帶著內容重新打開
+  renderAll();
+  const r = await commitChange([payload], verify, { snapshot, highlight: email });
+  if (!r.ok) { reopenModal(form, r.error); return; }
 
   if (PROMO.state === 'ok') {
-    if (editingOldEmail && editingOldEmail !== email) await syncPromo([editingOldEmail], false);
+    if (form.oldEmail && form.oldEmail !== email) await syncPromo([form.oldEmail], false);
     await syncPromo([email], roleSel !== 'general');   // 行銷部與主管都可以改官網優惠
   }
-
-  closeModal();
-  renderStats();
-  renderTable();
+  renderAll();
 }
 
 async function deleteUser(id) {
-  const user = USERS.find(u => u.id === id);
+  if (BUSY) return;
+  const user = USERS.find(u => sameId(u.id, id));
   if (!user) return;
+  if (LOAD.state !== 'ok') { showToast('❌ 目前讀不到後端名單，無法刪除'); return; }
   if (!confirm(`確定要移除「${user.name}」的存取權限嗎？`)) return;
-  USERS = USERS.filter(u => u.id !== id);
-  await saveToGAS({ action: 'deleteUser', id });
-  await syncPromo([user.email], false);   // 移除的人不能再改官網
-  renderStats();
-  renderTable();
+  const snapshot = cloneUsers(), email = lower(user.email);
+  PENDING.set(String(id), '刪除中…');
+  renderAll();
+  const r = await commitChange(
+    [{ action: 'deleteUser', id }],
+    list => !list.some(u => sameId(u.id, id)),
+    { snapshot });
+  if (r.ok && !USERS.some(u => lower(u.email) === email)) await syncPromo([email], false);   // 移除的人不能再改官網（同 Email 還有別列就不撤銷）
+  renderAll();
 }
 
 /* ══════════════════════════════════════════
    Toast
 ══════════════════════════════════════════ */
-function showToast(msg) {
+function showToast(msg, ms) {
   const t = document.createElement('div');
-  t.className = 'saving-toast';
+  t.className = 'saving-toast' + (String(msg).startsWith('❌') ? ' err' : '');
   t.textContent = msg;
+  t.style.bottom = (24 + document.querySelectorAll('.saving-toast').length * 52) + 'px';
   document.body.appendChild(t);
-  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 2200);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, ms || 2600);
 }
+
+// 切回這個分頁時，如果名單超過 1 分鐘沒同步（例如另一台電腦改過），自動重新讀取
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || BUSY || !LOAD.at || currentAdminEmail !== ADMIN_EMAIL) return;
+  if (Date.now() - LOAD.at.getTime() > 60000) loadFromGAS({ silent: true });
+});
+// 還在儲存時關頁面會中斷，先提醒
+window.addEventListener('beforeunload', e => { if (BUSY) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ══════════════════════════════════════════
    Modal 背景點擊關閉
