@@ -31,6 +31,12 @@
   .shot p{margin:0 0 8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
   .grid .wide{grid-column:1/-1}
+  .units .lab{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{flex-direction:row;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:var(--line);border-radius:4px;background:var(--surface);color:var(--text);font-size:14px;cursor:pointer}
+  .chip.on{background:var(--sand-light);border-color:var(--green)}
+  .chip input{width:20px;min-height:20px;margin:0}
+  .shares{margin-top:12px;padding-top:12px;border-top:var(--line)}
   label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
   input,select{min-height:44px;width:100%;padding:8px 12px;border:var(--line);border-radius:4px;background:var(--surface);color:var(--text);font:400 15px 'Noto Sans TC',sans-serif}
   input:focus,select:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
@@ -81,7 +87,7 @@
         <h2>你是誰</h2>
         <div class="grid">
           <label>申請人姓名<input id="applicant" autocomplete="name" placeholder="例：王小明"></label>
-          <label>歸屬單位<select id="unit"></select></label>
+          <label>申請部門<select id="unit"></select></label>
           <label>付款方式<select id="pay"></select></label>
           <label>錢要付給誰<select id="payTo">
             <option value="self">我先代墊，付還給我</option>
@@ -89,7 +95,7 @@
             <option value="card">公司信用卡（付第一銀行）</option>
           </select></label>
         </div>
-        <p class="hint">這裡是預設值，每一張發票都可以另外改。</p>
+        <p class="hint">申請部門是你所在的單位。每張發票的「費用歸屬單位」預設跟著申請部門，替別的部門代買時可以在發票上改選，也能複選分攤。其他欄位也都能每張另外改。</p>
       </div>
 
       <div class="block">
@@ -164,17 +170,36 @@ var Core = (function () {
     return cat.audience === 'daily' ? null : (cat.sales || cat.admin);
   }
 
-  function visibleCategories(cats, unit) {
-    return cats.filter(function (c) {
-      if (!pickCode(c, unit)) return false;
-      if (unit === '財會部') return true;
-      if (c.audience === 'daily') return true;
-      if (c.audience === 'fin') return false;
-      if (unit === '行銷部') return c.group === '行銷部';
-      if (unit === '商品部') return c.group.indexOf('商品部') === 0;
-      if (unit === '管理部' || unit === '總倉') return c.group === '總公司';
-      return false;
-    });
+  function visibleFor(c, unit) {
+    if (!pickCode(c, unit)) return false;
+    if (unit === '財會部') return true;
+    if (c.audience === 'daily') return true;
+    if (c.audience === 'fin') return false;
+    if (unit === '行銷部') return c.group === '行銷部';
+    if (unit === '商品部') return c.group.indexOf('商品部') === 0;
+    if (unit === '管理部' || unit === '總倉') return c.group === '總公司';
+    return false;
+  }
+  /** 費用歸屬可複選：類別要「每一個」勾選的單位都能用才出現 */
+  function normUnits(u) {
+    var list = Array.isArray(u) ? u : (u ? [u] : []);
+    return UNITS.map(function (x) { return x[0]; }).filter(function (n) { return list.indexOf(n) >= 0; });
+  }
+  function visibleCategories(cats, units) {
+    units = normUnits(units);
+    return cats.filter(function (c) { return units.length && units.every(function (u) { return visibleFor(c, u); }); });
+  }
+  /** 跨部門平均分攤（以「分」為單位，餘數由前面的單位多分一分） */
+  function splitShares(total, units) {
+    units = normUnits(units);
+    var cents = Math.round(money(total) * 100), n = units.length, out = {};
+    if (!n) return out;
+    var base = Math.floor(cents / n), extra = cents - base * n;
+    units.forEach(function (u, i) { out[u] = String(((base + (i < extra ? 1 : 0)) / 100)); });
+    return out;
+  }
+  function shareSum(inv) {
+    return normUnits(inv.units).reduce(function (s, u) { return s + Math.round(money((inv.shares || {})[u]) * 100); }, 0) / 100;
   }
 
   function taxIdValid(s) {
@@ -202,8 +227,14 @@ var Core = (function () {
     var total = money(inv.total), untaxed = money(inv.untaxed), tax = money(inv.tax);
     var isInvoice = inv.docType === '統一發票';
     if (!clean(ctx.applicant)) errors.push('請先填申請人姓名');
-    if (!unitCol(inv.unit)) errors.push('請選歸屬單位');
-    if (!cat || !pickCode(cat, inv.unit)) errors.push('請選費用類別');
+    var units = normUnits(inv.units);
+    if (!units.length) errors.push('請至少勾選一個費用歸屬單位');
+    if (!cat || !units.length || !units.every(function (u) { return visibleFor(cat, u); })) errors.push('請選費用類別');
+    if (units.length > 1) {
+      var bad = units.filter(function (u) { return !(money((inv.shares || {})[u]) > 0); });
+      if (bad.length) errors.push('分攤金額要大於 0：' + bad.join('、'));
+      else if (Math.abs(shareSum(inv) - total) > 0.005) errors.push('各單位分攤合計 ' + shareSum(inv).toLocaleString('en-US') + ' 要等於總計 ' + total.toLocaleString('en-US'));
+    }
     if (!validDate(inv.date)) errors.push('發票日期不正確');
     else if (inv.date > ctx.today) errors.push('發票日期在今天之後');
     if (!(total > 0)) errors.push('總計金額要大於 0');
@@ -238,34 +269,41 @@ var Core = (function () {
     if (q.payTo === 'card') {
       var chargeYM = months[months.length - 1], filedYM = q.filed ? rocYM(q.filed) : chargeYM;
       var label = (chargeYM < filedYM ? '補' : '') + Number(chargeYM.slice(-2)) + '月份信用卡刷卡';
-      return [filedYM, label, q.unit, q.vendorLabel, purpose, q.applicant].map(clean).filter(Boolean).join('_');
+      return [filedYM, label, q.unit, q.vendorLabel, purpose, q.applicantLabel || q.applicant].map(clean).filter(Boolean).join('_');
     }
     var parts = q.payTo === 'self'
-      ? [ym, q.unit, '代墊款', cats, purpose, q.applicant]
-      : [ym, q.unit, cats, q.vendorLabel, purpose, q.applicant];
+      ? [ym, q.unit, '代墊款', cats, purpose, q.applicantLabel || q.applicant]
+      : [ym, q.unit, cats, q.vendorLabel, purpose, q.applicantLabel || q.applicant];
     return parts.map(clean).filter(Boolean).join('_');
   }
 
   /** 分單規則：代墊同事＝同申請人＋單位＋付款方式合一張；付給廠商＝再依廠商＋用途分開 */
-  function group(invoices, applicant, cats, today) {
+  function group(invoices, applicant, cats, today, reqDept) {
     var map = {}, order = [];
     invoices.forEach(function (inv) {
       var cat = cats.filter(function (c) { return c.key === inv.categoryKey; })[0];
-      var code = pickCode(cat, inv.unit);
+      var units = normUnits(inv.units), unitKey = units.join('+');
+      var applicantLabel = clean(applicant) + (reqDept && !(units.length === 1 && units[0] === reqDept) ? '(' + reqDept + ')' : '');
       var card = inv.payMethod === CARD, self = !card && inv.payTo === 'self';
       var payTo = card ? 'card' : inv.payTo;
       var merchant = card ? clean(inv.vendor || inv.sellerName) : '';
       var vendor = card ? CARD_VENDOR : self ? clean(applicant) : clean(inv.vendor);
-      var key = [inv.unit, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
+      var key = [unitKey, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
         .concat(self ? [] : [card ? merchant : vendor, clean(inv.purpose)]).join('|');
       if (!map[key]) {
-        map[key] = { applicant: clean(applicant), unit: inv.unit, payMethod: inv.payMethod, payTo: payTo, payDate: card ? '' : inv.payDate || '', filed: today || '', vendorLabel: card ? merchant : self ? '' : vendor, lines: [] };
+        map[key] = { applicant: clean(applicant), applicantLabel: applicantLabel, reqDept: reqDept || '', unit: unitKey, units: units, payMethod: inv.payMethod, payTo: payTo, payDate: card ? '' : inv.payDate || '', filed: today || '', vendorLabel: card ? merchant : self ? '' : vendor, lines: [] };
         order.push(key);
       }
-      map[key].lines.push({
-        invoiceNo: inv.invoiceNo || '', date: inv.date, sellerTaxId: inv.sellerTaxId || '', sellerName: inv.sellerName || '', vendor: vendor,
-        summary: clean(inv.summary), untaxed: money(inv.untaxed), tax: money(inv.tax), total: money(inv.total), taxType: inv.taxType,
-        categoryName: cat.name, code: code.code, barcode: code.barcode, itemName: code.name, purpose: clean(inv.purpose), image: inv.image || null
+      // 跨部門：每個單位一列、各自的分攤金額與該單位適用的科目；圖檔只放第一列
+      units.forEach(function (u, ui) {
+        var code = pickCode(cat, u);
+        map[key].lines.push({
+          unit: u, split: units.length > 1,
+          invoiceNo: inv.invoiceNo || '', date: inv.date, sellerTaxId: inv.sellerTaxId || '', sellerName: inv.sellerName || '', vendor: vendor,
+          summary: clean(inv.summary), untaxed: money(inv.untaxed), tax: money(inv.tax), invoiceTotal: money(inv.total),
+          total: units.length > 1 ? money((inv.shares || {})[u]) : money(inv.total), taxType: inv.taxType,
+          categoryName: cat.name, code: code.code, barcode: code.barcode, itemName: code.name, purpose: clean(inv.purpose), image: ui === 0 ? (inv.image || null) : null
+        });
       });
     });
     return order.map(function (k) { var q = map[k]; q.subject = subjectFor(q); return q; });
@@ -285,8 +323,8 @@ var Core = (function () {
         rows.push([
           first ? q.subject : '', first ? { date: today } : '', first ? { date: arrive } : '', first ? '費用' : '', '',
           { text: l.barcode }, l.itemName, l.total, 1, '含稅', l.vendor, l.categoryName,
-          [l.invoiceNo && '發票' + l.invoiceNo, rocDate(l.date), l.summary || l.purpose].filter(Boolean).join(' '),
-          first ? [nos.length ? '發票:' + nos.join(',') : '', '付款:' + q.payMethod + (q.payDate ? ' ' + q.payDate : ''), '申請:' + q.applicant].filter(Boolean).join('／') : '',
+          [l.invoiceNo && '發票' + l.invoiceNo, rocDate(l.date), l.summary || l.purpose, l.split ? '分攤' + l.unit : ''].filter(Boolean).join(' '),
+          first ? [nos.length ? '發票:' + nos.join(',') : '', '付款:' + q.payMethod + (q.payDate ? ' ' + q.payDate : ''), '申請:' + (q.applicantLabel || q.applicant), '歸屬:' + q.unit].filter(Boolean).join('／') : '',
           first && q.id ? '送件編號:' + q.id : '', '', '', '', ''
         ]);
       });
@@ -318,11 +356,18 @@ var Core = (function () {
 
   /** ERP 匯入帶不進去、要手動補的項目 */
   function checklist(q) {
+    var seen = {}, invoices = [];
+    q.lines.forEach(function (l) {
+      var k = l.invoiceNo || ('#' + invoices.length);
+      if (seen[k]) { if (seen[k].code.indexOf(l.code) < 0) seen[k].code += '／' + l.code; return; }
+      seen[k] = { no: l.invoiceNo || '（無號碼）', date: l.date, seller: l.sellerTaxId, untaxed: l.untaxed, tax: l.tax, total: l.invoiceTotal !== undefined ? l.invoiceTotal : l.total, code: l.code, url: l.url || '' };
+      invoices.push(seen[k]);
+    });
+    var depts = q.lines.map(function (l) { return l.unit + ' ' + l.total.toLocaleString('en-US'); }).join('、');
     return {
-      header: '付款方式：' + q.payMethod + (q.payTo === 'card' ? '（廠商 ' + CARD_VENDOR + '；ERP 請款付款方式依財會規定選）' : '') + (q.payDate ? '　付款協定：' + q.payDate : '') + '　每列部門：' + q.unit,
-      invoices: q.lines.map(function (l) {
-        return { no: l.invoiceNo || '（無號碼）', date: l.date, seller: l.sellerTaxId, untaxed: l.untaxed, tax: l.tax, total: l.total, code: l.code, url: l.url || '' };
-      })
+      header: '付款方式：' + q.payMethod + (q.payTo === 'card' ? '（廠商 ' + CARD_VENDOR + '；ERP 請款付款方式依財會規定選）' : '') + (q.payDate ? '　付款協定：' + q.payDate : '')
+        + '　申請部門：' + (q.reqDept || '—') + '　每列部門：' + depts,
+      invoices: invoices
     };
   }
 
@@ -342,7 +387,7 @@ var Core = (function () {
     }).filter(function (v) { return v.name; });
   }
 
-  return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories,
+  return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
            checklist: checklist, parseVendors: parseVendors, rocYM: rocYM, money: money };
 })();
@@ -399,7 +444,7 @@ if (typeof module !== 'undefined') module.exports = Core;
 
   function blank(extra) {
     var inv = { id: ++seq, docType: '統一發票', invoiceNo: '', date: today(), buyerTaxId: '53083937', sellerTaxId: '', sellerName: '', vendor: '', vendorKnown: null,
-      summary: '', untaxed: '', tax: '', total: '', taxType: '應稅', unit: $('unit').value, categoryKey: '', suggested: '', purpose: '',
+      summary: '', untaxed: '', tax: '', total: '', taxType: '應稅', units: [$('unit').value], shares: {}, sharesManual: false, categoryKey: '', suggested: '', purpose: '',
       payMethod: $('pay').value, payTo: $('payTo').value, payDate: '', unsure: [], duplicate: null, image: null, fileName: '', state: '' };
     Object.keys(extra || {}).forEach(function (k) { inv[k] = extra[k]; });
     return inv;
@@ -423,7 +468,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function categorySelect(inv) {
     var s = el('select', {}), groups = {};
     s.appendChild(option('', '請選擇'));
-    var list = Core.visibleCategories(boot.categories, inv.unit);
+    var list = Core.visibleCategories(boot.categories, inv.units);
     if (!list.some(function (c) { return c.key === inv.categoryKey; })) inv.categoryKey = '';
     if (!inv.categoryKey && inv.suggested) {
       var hit = list.filter(function (c) { return c.name === inv.suggested; })[0];
@@ -455,6 +500,48 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!name) { inv.vendorKnown = null; return refresh(); }
     call('lookupVendor', { name: name }).then(function (r) { inv.vendorKnown = !!r.name; refresh(); }, function () {});
   }
+  /* 費用歸屬單位：可複選；選多個時各單位分攤金額（預設平均，可改），總和要等於發票總計 */
+  function syncShares(inv) {
+    var us = Core.normUnits(inv.units);
+    if (us.length < 2) { inv.shares = {}; inv.sharesManual = false; return; }
+    var ok = Object.keys(inv.shares || {}).length === us.length && us.every(function (u) { return (inv.shares || {})[u] !== undefined; });
+    if (!inv.sharesManual || !ok) inv.shares = Core.splitShares(inv.total, us);
+    us.forEach(function (u) {
+      var i = inv.shareInputs && inv.shareInputs[u];
+      if (i && !inv.sharesManual && document.activeElement !== i) i.value = inv.shares[u];
+    });
+  }
+  function unitsPicker(inv) {
+    var chips = el('div', { class: 'chips' }), shares = el('div', { class: 'grid shares' });
+    inv.shareInputs = {};
+    Core.UNITS.forEach(function (u) {
+      var cb = el('input', { type: 'checkbox' });
+      cb.checked = Core.normUnits(inv.units).indexOf(u[0]) >= 0;
+      cb.addEventListener('change', function () {
+        var set = Core.normUnits(inv.units), at = set.indexOf(u[0]);
+        if (cb.checked && at < 0) set.push(u[0]);
+        if (!cb.checked && at >= 0) set.splice(at, 1);
+        inv.units = Core.normUnits(set); inv.sharesManual = false; rebuild(inv);
+      });
+      chips.appendChild(el('label', { class: 'chip' + (cb.checked ? ' on' : '') }, [cb, el('span', { text: u[0] })]));
+    });
+    var us = Core.normUnits(inv.units);
+    if (us.length > 1) {
+      if (!Object.keys(inv.shares || {}).length) inv.shares = Core.splitShares(inv.total, us);
+      us.forEach(function (u) {
+        var i = el('input', { class: 'num', inputmode: 'decimal' });
+        i.value = inv.shares[u] || '';
+        i.addEventListener('input', function () { inv.shares[u] = i.value.trim(); inv.sharesManual = true; refresh(); });
+        inv.shareInputs[u] = i;
+        shares.appendChild(el('label', {}, [document.createTextNode(u + ' 分攤金額'), i]));
+      });
+      shares.appendChild(el('label', {}, [document.createTextNode('　'), el('button', { type: 'button', class: 'btn ghost', text: '平均分攤', onclick: function () { inv.sharesManual = false; syncShares(inv); refresh(); } })]));
+    }
+    return el('div', { class: 'wide units' }, [
+      el('span', { class: 'lab', text: '費用歸屬單位（可複選：跨部門代買請勾多個，金額會分攤）' }),
+      chips, us.length > 1 ? shares : null
+    ]);
+  }
   function buildCard(inv) {
     var shot = el('div', { class: 'shot' }, [el('p', { text: inv.fileName || '手動新增' })]);
     if (inv.image && inv.image.mime !== 'application/pdf') {
@@ -468,7 +555,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     var grid = el('div', { class: 'grid' }, [
       categorySelect(inv),
       field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 30 }),
-      choice(inv, 'unit', '歸屬單位', Core.UNITS.map(function (u) { return [u[0], u[0]]; }), function () { rebuild(inv); }),
+      unitsPicker(inv),
       choice(inv, 'docType', '憑證種類', ['統一發票', '收據', '帳單', '其他'].map(function (x) { return [x, x]; })),
       field(inv, 'invoiceNo', '發票號碼', { class: 'num', placeholder: 'AB12345678', maxlength: 12 }, function () {
         inv.duplicate = null;
@@ -503,6 +590,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function refresh() {
     var blocked = 0;
     invoices.forEach(function (inv) {
+      syncShares(inv);
       var r = Core.validate(inv, { applicant: $('applicant').value, cats: boot.categories, today: today(), all: invoices });
       inv.ok = !r.errors.length;
       if (!inv.ok) blocked++;
@@ -515,7 +603,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     $('previewBlock').hidden = !invoices.length;
     var box = $('preview'); box.textContent = '';
     var good = invoices.filter(function (i) { return i.ok; });
-    Core.group(good, $('applicant').value, boot.categories, today()).forEach(function (q) { box.appendChild(reqView(q)); });
+    Core.group(good, $('applicant').value, boot.categories, today(), $('unit').value).forEach(function (q) { box.appendChild(reqView(q)); });
     var waiting = invoices.filter(function (i) { return i.loading; }).length;
     $('blockers').textContent = waiting ? '還有 ' + waiting + ' 張辨識中' : blocked ? '還有 ' + blocked + ' 張要修正，全部通過才能送出' : '';
     $('submit').disabled = busy || waiting > 0 || blocked > 0 || !invoices.length;
@@ -530,8 +618,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     var total = q.lines.reduce(function (s, l) { return s + l.total; }, 0);
     return el('div', { class: 'req' }, [
       el('h3', { text: q.subject }),
-      el('p', { class: 'hint', text: q.lines.length + ' 張，合計 ' + fmt(total) + ' 元' }),
-      table(['發票', '費用類別', '科目代碼', '廠商', '金額'], q.lines.map(function (l) { return [l.invoiceNo || '（無號碼）', l.categoryName, l.code, l.vendor, fmt(l.total)]; }))
+      el('p', { class: 'hint', text: q.lines.length + ' 列，合計 ' + fmt(total) + ' 元' }),
+      table(['發票', '費用類別', '歸屬單位', '科目代碼', '廠商', '金額'], q.lines.map(function (l) { return [l.invoiceNo || '（無號碼）', l.categoryName, l.unit, l.code, l.vendor, fmt(l.total)]; }))
     ]);
   }
   function checklistView(q) {
@@ -613,7 +701,7 @@ if (typeof module !== 'undefined') module.exports = Core;
 
   function submit() {
     var applicant = $('applicant').value.trim();
-    var reqs = Core.group(invoices, applicant, boot.categories, today());
+    var reqs = Core.group(invoices, applicant, boot.categories, today(), $('unit').value);
     busy = true; refresh(); $('submit').textContent = '歸檔中，請不要關閉頁面…'; notice('');
     call('submitBatch', { requisitions: reqs }).then(function (r) {
       var done = $('done'); done.textContent = ''; done.hidden = false;
