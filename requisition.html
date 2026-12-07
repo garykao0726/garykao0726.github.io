@@ -440,7 +440,7 @@ var Core = (function () {
       var no = String(r[cNo] || '').trim(), m = /^[A-Z]?(\d{8})$/.exec(no);
       var col = cTax < 0 ? '' : String(r[cTax] || '').trim();
       // 統編欄優先；ERP 的流水假號（00000001、90000001…）和公司自己的統編不拿來比對賣方
-      var id = [col, m ? m[1] : ''].filter(function (x) { return taxIdValid(x) && x !== COMPANY_TAX_ID; })[0] || '';
+      var id = [col, m ? m[1] : ''].filter(function (x) { return taxIdValid(x) && !/^\d00000\d\d$/.test(x) && x !== COMPANY_TAX_ID; })[0] || '';
       return { no: no, taxId: id, name: String(r[cName] || '').trim() };
     }).filter(function (v) { return v.name; });
   }
