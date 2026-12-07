@@ -426,19 +426,22 @@ var Core = (function () {
     };
   }
 
-  /** 從 ERP 廠商匯出檔（二維陣列）只取廠商編號與名稱 */
+  /** 從 ERP 廠商匯出檔（二維陣列）只取廠商編號、名稱、統編（銀行、聯絡人等欄一律不讀） */
   function parseVendors(aoa) {
     var h = -1;
     for (var i = 0; i < Math.min(aoa.length, 10); i++) if (aoa[i].some(function (x) { return String(x).indexOf('廠商編號') >= 0; })) { h = i; break; }
     if (h < 0) throw new Error('找不到「廠商編號」欄');
     var head = aoa[h].map(String);
     function find(re) { for (var j = 0; j < head.length; j++) if (re.test(head[j])) return j; return -1; }
-    var cNo = find(/廠商編號/), cName = find(/簡稱/);
+    var cNo = find(/廠商編號/), cName = find(/簡稱/), cTax = find(/統一編號/);
     if (cName < 0) cName = find(/公司名稱|廠商名稱/);
     if (cName < 0) throw new Error('找不到廠商簡稱或公司名稱欄');
     return aoa.slice(h + 1).map(function (r) {
       var no = String(r[cNo] || '').trim(), m = /^[A-Z]?(\d{8})$/.exec(no);
-      return { no: no, taxId: m ? m[1] : '', name: String(r[cName] || '').trim() };
+      var col = cTax < 0 ? '' : String(r[cTax] || '').trim();
+      // 統編欄優先；ERP 的流水假號（00000001、90000001…）和公司自己的統編不拿來比對賣方
+      var id = [col, m ? m[1] : ''].filter(function (x) { return taxIdValid(x) && x !== COMPANY_TAX_ID; })[0] || '';
+      return { no: no, taxId: id, name: String(r[cName] || '').trim() };
     }).filter(function (v) { return v.name; });
   }
 
