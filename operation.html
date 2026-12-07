@@ -1635,6 +1635,37 @@ function renderMgmt(){
     </div>`;
   }).join('');
 
+  /* ── 本月三件要注意的事：跨通路挑「超好／超壞」的訊號，店長一眼看完（詳細判讀收進下方可展開區） ── */
+  const _sig=[];
+  stores.forEach(st=>{
+    const s=d.storeData[st]; if(!s)return;
+    const pr=posRev(st), ach=s.target?pr/s.target*100:null;
+    const ni=s.ni, niPct=s.niPct, rev=s.rev;
+    const gap=(s.target-pr)/10000;
+    const _be=beMap[st]!=null?beMap[st]:Math.round(rev-(s.gpPct?ni/(s.gpPct/100):0));
+    const beGap=(_be-rev)/10000;
+    const rYoY=s.prevYrRev?pctChg(rev,s.prevYrRev):null;
+    const rMoM=s.prevMoRev?pctChg(rev,s.prevMoRev):null;
+    const push=(dir,sev,txt)=>_sig.push({st,dir,sev,txt});
+    if(niPct<0) push('bad',200+Math.abs(niPct),`<b>${st}</b> 淨利估為負 ${fW(ni)}（淨利率 ${niPct.toFixed(1)}%）<span style="color:var(--text-sub)">— 首要把營業額衝到損益平衡點，還差 ${beGap.toFixed(0)} 萬</span>`);
+    else if(ach!=null&&ach<100) push('warn',70+(100-ach),`<b>${st}</b> 達成 ${ach.toFixed(0)}%，未達標${gap>0?`（缺口 ${gap.toFixed(0)} 萬）`:''}<span style="color:var(--text-sub)">— 補業績缺口，催來客／轉換</span>`);
+    if(ach!=null&&ach>=130) push('good',60+(ach-130)/4,`<b>${st}</b> 達成 ${ach.toFixed(0)}%，大幅超標<span style="color:var(--text-sub)">— 把這波打法（檔期人力／補貨／搭銷）記成 SOP</span>`);
+    if(niPct>=22) push('good',58+(niPct-22),`<b>${st}</b> 淨利率估 ${niPct.toFixed(0)}%，體質最強<span style="color:var(--text-sub)">— 守住高毛利組合與回購</span>`);
+    if(rYoY!=null&&rYoY>=35) push('good',55+(rYoY-35)/4,`<b>${st}</b> 營收 YoY +${rYoY.toFixed(0)}%，成長動能最猛<span style="color:var(--text-sub)">— 找出成長來源、複製到其他通路</span>`);
+    if(rMoM!=null&&rMoM<=-15) push('warn',62+(Math.abs(rMoM)-15)/2,`<b>${st}</b> 營收較上月 ${rMoM.toFixed(0)}%<span style="color:var(--text-sub)">— 留意客流／淡季，別讓缺口擴大</span>`);
+  });
+  _sig.sort((a,b)=>b.sev-a.sev);
+  const _picked=[], _seenSt=new Set();
+  const _watch=_sig.filter(x=>x.dir!=='good');
+  if(_watch.length){ _picked.push(_watch[0]); _seenSt.add(_watch[0].st); }   // 一定留一個「要注意」
+  for(const x of _sig){ if(_picked.length>=3)break; if(_seenSt.has(x.st))continue; _picked.push(x); _seenSt.add(x.st); }
+  for(const x of _sig){ if(_picked.length>=3)break; if(_picked.includes(x))continue; _picked.push(x); }
+  _picked.sort((a,b)=>b.sev-a.sev);
+  const _sigIc={good:'🟢',warn:'🟠',bad:'🔴'}, _sigCol={good:'var(--positive)',warn:'var(--rust)',bad:'var(--negative)'};
+  const focusList = _picked.length
+    ? `<div style="display:flex;flex-direction:column;gap:9px">`+_picked.map(x=>`<div style="display:flex;gap:11px;align-items:flex-start;padding:12px 15px;border:1px solid var(--border);border-left:4px solid ${_sigCol[x.dir]};border-radius:8px;background:var(--surface)"><span style="font-size:17px;line-height:1.25">${_sigIc[x.dir]}</span><span style="font-size:13.5px;font-family:'Noto Sans TC',sans-serif;line-height:1.5">${x.txt}</span></div>`).join('')+`</div>`
+    : `<div style="color:var(--text-muted);font-size:12px;padding:8px 0">本月各通路無特別突出或需警示的訊號</div>`;
+
   /* ── 各店 新客 vs 回購 月趨勢（月會用）：來源＝月度營運表 tNew/tOld，逐月比較看比例升降 ── */
   const noStores4 = stores.filter(s=>s!=='電商');
   const noMonthsList=[]; for(let m=1;m<=_moIdx+1;m++) noMonthsList.push(m);
@@ -1747,6 +1778,47 @@ function renderMgmt(){
   </div>`;
   }
 
+  /* ── 估算月的具體風險警告：點名過去真的造成大落差的費用項（Gary 要求保留頭條、但說清楚可能被哪些因素拉低） ── */
+  let riskWarn='';
+  if(!d.actual){
+    const _risks=[
+      `<b>毛利／折扣深度</b>：本月毛利採 ${100-d.cogsPct}%；雙11／黑五等促銷折扣若比預估更深，毛利會再往下、淨利跟著掉（7／8 月毛利就高估約 2pp）`,
+      `<b>門市營運費用</b>：估 ${fW(d.opEx)}（以上月實際加成推估）；年末加班、盤點損耗、年終獎金若入帳會更高 → 7／8 月正是低估此項約 23 萬／月才由盈翻虧`,
+      `<b>包裝費（5539）</b>：團塊型費用、每 2–3 月才請款一次，月會用「當年至今平均」平滑；若實際請款落在本月，單月成本會跳動`,
+      `<b>一次性費用／系統費（6137）</b>：軟體年約、專案一次性重分類等（7／8 月 Omnichat 兩年案 50.6 萬／36.5 萬一次入帳害淨利轉負）；本月若有大額一次性費用尚未反映，淨利會被高估`,
+      `<b>行銷／KOL</b>：本月行銷含 KOL 共 ${fW(d.mktTotal)}；檔期追加投放若未全數入帳，費用會低估`,
+    ];
+    riskWarn=`<div style="margin-top:12px"><div style="font-size:11.5px;font-weight:700;color:var(--rust);font-family:'Noto Sans TC',sans-serif;margin-bottom:6px">🔎 ${parseInt(d.ym.split('/')[1],10)}月這個估值最可能被以下因素拉低（損益表結算時逐項留意）</div><ul style="margin:0;padding-left:18px;font-size:11px;font-family:'Noto Sans TC',sans-serif;line-height:1.7;color:var(--text-sub)">${_risks.map(r=>`<li style="margin-bottom:4px">${r}</li>`).join('')}</ul></div>`;
+  }
+
+  /* ── 估算準度追蹤：月會「當初估」vs 損益表「實際」，把系統性高估攤開 ── */
+  const ACC=FIN_DATA.MGMT_ACCURACY||[];
+  let accuracyCard='';
+  if(ACC.length){
+    const _closed=ACC.filter(a=>a.actPct!=null);
+    const _avgGap=_closed.length?_closed.reduce((s,a)=>s+(a.estPct-a.actPct),0)/_closed.length:null;
+    const _accRows=ACC.slice().sort((a,b)=>a.ym<b.ym?-1:1).map(a=>{
+      const ml=parseInt(a.ym.split('/')[1],10)+'月';
+      if(a.actPct==null){
+        const cur=a.ym===_mgmtYm;
+        return `<tr style="${cur?'background:#fffbe6':''}"><td style="font-weight:700">${ml}${cur?' ◀ 本月':''}</td><td style="font-family:'Space Mono',monospace">${a.estPct>=0?'+':''}${a.estPct.toFixed(1)}%<br><span style="font-size:9px;color:var(--text-muted)">${fW(a.estNi)}</span></td><td colspan="2" style="color:var(--text-muted);font-size:10px">待損益表結算（ERP 約隔 2–3 月）</td></tr>`;
+      }
+      const _gpp=a.estPct-a.actPct, _gni=a.estNi-a.actNi, _over=_gpp>0;
+      return `<tr>
+        <td style="font-weight:700">${ml}</td>
+        <td style="font-family:'Space Mono',monospace">${a.estPct>=0?'+':''}${a.estPct.toFixed(1)}%<br><span style="font-size:9px;color:var(--text-muted)">${fW(a.estNi)}</span></td>
+        <td style="font-family:'Space Mono',monospace;color:${a.actPct>=0?'var(--positive)':'var(--negative)'};font-weight:700">${a.actPct>=0?'+':''}${a.actPct.toFixed(1)}%<br><span style="font-size:9px">${fW(a.actNi)}</span></td>
+        <td style="font-family:'Space Mono',monospace;color:${_over?'var(--negative)':'var(--positive)'};font-weight:700">${_over?'高估':'低估'} ${Math.abs(_gpp).toFixed(1)}pp<br><span style="font-size:9px">${fW(Math.abs(_gni))}</span></td>
+      </tr>${a.cause?`<tr><td colspan="4" style="font-size:10px;color:var(--text-sub);padding:0 8px 9px 8px;border-top:none;line-height:1.5">根因：${a.cause}</td></tr>`:''}`;
+    }).join('');
+    accuracyCard=`<div class="card" style="margin-bottom:1.5rem;border-left:3px solid #d4a72c">
+      <div class="card-hdr"><span class="card-lbl">📊 估算準度追蹤 · 月會估 vs 損益表實際</span><span class="card-badge">誠實校準</span></div>
+      <div style="overflow-x:auto"><table class="ctbl"><thead><tr><th>月</th><th>月會當初估<br><span style="font-weight:400;text-transform:none">淨利率／金額</span></th><th>損益表實際</th><th>落差</th></tr></thead><tbody>${_accRows}</tbody></table></div>
+      ${_avgGap!=null?`<div style="margin-top:10px;font-size:11.5px;font-family:'Noto Sans TC',sans-serif;line-height:1.7;background:#fff6f4;border:1px solid var(--negative);border-radius:6px;padding:10px 13px;color:#8a2a1a"><b>⚠️ 系統性偏誤：已結算的 ${_closed.length} 個月，月會平均高估淨利率約 <span style="font-size:14px">${_avgGap.toFixed(1)}pp</span></b>。7／8 月月會都估「賺」，損益表兩個月都是「虧」。主因已於 9 月起修正（毛利改 66%、門市營運費採實際費率、系統費一次性正常化、行銷納入 KOL）；但估值仍可能偏樂觀——<b>看估算月的淨利請當「上限」、保守看待</b>。</div>`:''}
+      ${riskWarn}
+    </div>`;
+  }
+
   el.innerHTML=`
   <div style="max-width:1400px;margin:0 auto;padding:1.75rem 2rem">
 
@@ -1763,6 +1835,9 @@ function renderMgmt(){
 
   <!-- 月份存檔切換 -->
   ${mgmtNav}
+
+  <!-- 估算準度追蹤（月會估 vs 損益表實際）＋本月風險警告 -->
+  ${accuracyCard}
 
   <!-- 表一：損益試算表 -->
   <div class="card" style="margin-bottom:1.5rem">
@@ -1809,14 +1884,19 @@ function renderMgmt(){
     <div style="margin-top:6px;font-size:10px;color:var(--text-muted);font-family:'Space Mono',monospace;line-height:1.6">＊ 一條＝營業額(未稅)＝營業成本＋人事＋租金＋行銷＋管理＋其他(刷卡/包裝/水電)＋<b style="color:#1a7a4a">淨利</b>。<b>黑實線＝營業額</b>：成本填到黑線內、剩下綠色就是淨利；成本超過黑線(線右)＝虧損(無綠色)。<b style="color:var(--rust)">橘虛線＝損益平衡點</b>＝淨利為0所需營業額；<b>黑線與橘線的距離＝安全邊際</b>（賺錢店橘線在黑線左邊、可掉多少營業額才到平衡；虧損店橘線在黑線右邊、還差多少才轉正）。行銷＝總公司行銷費÷5＋媒體分攤；管理＝總公司管理費÷5。</div>
   </div>
 
-  <!-- 店長行動建議 -->
+  <!-- 店長重點：本月三件要注意的事（詳細判讀收進可展開區） -->
   <div class="card" style="margin-bottom:1.5rem">
     <div class="card-hdr">
-      <span class="card-lbl">🧭 各店長行動建議</span>
+      <span class="card-lbl">🧭 本月重點 · 三件要注意的事</span>
       <span class="card-badge">${d.ym} ${dataTag}</span>
     </div>
-    <div style="font-size:11px;color:var(--text-muted);font-family:'Noto Sans TC',sans-serif;margin-bottom:12px;line-height:1.6">依各店達成率／淨利率／毛利率／費用占比自動判讀：<b style="color:var(--positive)">做對的事</b>＝繼續強化、把它變成 SOP；<b style="color:var(--rust)">要檢討</b>＝這個月沒做到的地方；<b style="color:var(--negative)">🚩</b>＝超出今年目標比例。<span style="color:var(--text-sub)">今年目標：毛利率≥${RT.gpPct}%、淨利率≥${RT.niPct}%、人事費≤${RT.wagePct}%、租金≤${RT.rentPct}%（占未稅營收）。</span>${d.actual?'':'（估算月，數字待損益表結算後校正）'}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(335px,1fr));gap:12px">${actionCards}</div>
+    <div style="font-size:11px;color:var(--text-muted);font-family:'Noto Sans TC',sans-serif;margin-bottom:12px;line-height:1.6">全通路自動挑出最該看的訊號——<b style="color:var(--positive)">🟢 超好</b>（複製做法）、<b style="color:var(--rust)">🟠 要注意</b>（補缺口）、<b style="color:var(--negative)">🔴 虧損</b>（優先處理）。${d.actual?'':'（估算月，數字待損益表結算後校正）'}</div>
+    ${focusList}
+    <details style="margin-top:14px">
+      <summary style="cursor:pointer;font-size:11.5px;color:var(--text-sub);font-family:'Noto Sans TC',sans-serif;font-weight:600">▸ 展開各店完整判讀（達成率／淨利率／毛利／費用占比對標、本月行動）</summary>
+      <div style="font-size:11px;color:var(--text-muted);font-family:'Noto Sans TC',sans-serif;margin:10px 0 12px;line-height:1.6">今年目標：毛利率≥${RT.gpPct}%、淨利率≥${RT.niPct}%、人事費≤${RT.wagePct}%、租金≤${RT.rentPct}%（占未稅營收）。<b style="color:var(--negative)">🚩</b>＝超出今年目標比例。</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(335px,1fr));gap:12px">${actionCards}</div>
+    </details>
   </div>
 
   <!-- KPI row -->
