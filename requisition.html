@@ -158,6 +158,8 @@ var Core = (function () {
   var POWER_VENDOR = { '51868406': '台灣電力公司B51868406' };   // 台電各區營業處統編不同，ERP 裡的寫法照這張表
   var BRANCH_TAX_IDS = ['55170801'];                            // 分公司統編（台中），台電憑證會開這個
   var STORE_ALIAS = { '台中店': '園道店' };                      // 電費主旨裡的門市寫法
+  var MULTI_FLOOR = ['台中店'];                                  // 只有這些門市分樓層繳電費；其他一律不寫樓層
+  function multiFloor(units) { return normUnits(units).some(function (u) { return MULTI_FLOOR.indexOf(u) >= 0; }); }
   function isPower(inv) {
     return inv.kind === '台電' || /[台臺]灣電力/.test(String(inv.sellerName || '') + String(inv.vendor || '')) || POWER_VENDOR.hasOwnProperty(inv.sellerTaxId);
   }
@@ -187,12 +189,12 @@ var Core = (function () {
   function powerPeriod(p) { var a = rocCompact(p.start), b = rocCompact(p.end); return a && b ? a + '-' + b : ''; }
   /** 台電憑證的用途說明（自動帶，讓之後查得到） */
   function powerPurpose(inv) {
-    return [powerPeriod({ start: inv.periodStart, end: inv.periodEnd }), '電費', clean(inv.floor)].filter(Boolean).join(' ');
+    return [powerPeriod({ start: inv.periodStart, end: inv.periodEnd }), '電費', multiFloor(inv.units) ? clean(inv.floor) : ''].filter(Boolean).join(' ');
   }
   /** 主旨：台灣電力_園道店_1150908-1151108 電費_1樓_電號07881362104_1201國泰扣款 */
   function powerSubject(q) {
     var p = q.power;
-    return ['台灣電力', q.units.map(function (u) { return STORE_ALIAS[u] || u; }).join('+'), powerPeriod(p) + ' 電費', p.floor, '電號' + p.meter,
+    return ['台灣電力', q.units.map(function (u) { return STORE_ALIAS[u] || u; }).join('+'), powerPeriod(p) + ' 電費', multiFloor(q.units) ? p.floor : '', '電號' + p.meter,
       q.payDate ? q.payDate.slice(5, 7) + q.payDate.slice(8, 10) + p.bank + '扣款' : ''].map(clean).filter(Boolean).join('_');
   }
 
@@ -285,6 +287,7 @@ var Core = (function () {
       if (!validDate(inv.periodStart) || !validDate(inv.periodEnd) || inv.periodStart > inv.periodEnd) errors.push('請填電費的計費期間');
       else if (inv.periodEnd > ctx.today) errors.push('計費期間最後一天在今天之後');
       if (!/^\d{11}$/.test(inv.meter || '')) errors.push('電號應為 11 碼數字');
+      if (multiFloor(inv.units) && !clean(inv.floor)) warnings.push('台中店分樓層繳費，請填樓層');
       if (inv.payTo === 'vendor' && !inv.payDate) warnings.push('沒有填扣款日，主旨不會寫扣款');
     }
     if (clean(inv.purpose).length < 2) errors.push('請寫用途說明（讓之後的人找得到）');
@@ -447,7 +450,7 @@ var Core = (function () {
 
   return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
-           checklist: checklist, parseVendors: parseVendors, isPower: isPower, toIso: toIso, fixPower: fixPower, missingHouseholds: missingHouseholds, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
+           checklist: checklist, parseVendors: parseVendors, isPower: isPower, multiFloor: multiFloor, toIso: toIso, fixPower: fixPower, missingHouseholds: missingHouseholds, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -613,7 +616,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       field(inv, 'periodStart', '計費期間起', { type: 'date' }, sync),
       field(inv, 'periodEnd', '計費期間迄（請購日、到貨日用這天）', { type: 'date' }, sync),
       field(inv, 'meter', '電號（11 碼）', { class: 'num', inputmode: 'numeric', maxlength: 15 }),
-      field(inv, 'floor', '樓層', { placeholder: '例：1樓', maxlength: 8 }, sync),
+      Core.multiFloor(inv.units) ? field(inv, 'floor', '樓層', { placeholder: '例：1樓', maxlength: 8 }, sync) : null,
       field(inv, 'bank', '扣款銀行', { maxlength: 8 })
     ]);
   }
@@ -623,6 +626,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (power) {
       if (!inv.categoryKey && !inv.suggested) inv.suggested = '水電費';
       if (!inv.summary) inv.summary = '電費';
+      // 改了歸屬門市，自動帶的用途說明跟著更新（使用者自己改過的不動）
+      if (inv.autoPurpose && inv.purpose === inv.autoPurpose) inv.purpose = inv.autoPurpose = Core.powerPurpose(inv);
     }
     var purposeField = field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 100 });
     inv.purposeInput = purposeField.lastChild;
