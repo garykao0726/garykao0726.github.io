@@ -63,6 +63,10 @@
   a{color:var(--green)}
   [hidden]{display:none!important}
   @media (max-width:768px){.card{grid-template-columns:1fr}.block,.card{padding:16px}.shot img{max-height:240px;object-fit:contain}}
+  .vendorbox{margin-top:16px;padding:16px;border:1px solid var(--rust);border-radius:4px;background:var(--sand-light);font-size:14px}
+  .vendorbox strong{display:block;color:var(--rust);font-weight:600}
+  .vendorbox p{margin:8px 0}
+  .vendorbox .grid{margin-top:8px}
 </style>
 </head>
 <body>
@@ -239,6 +243,12 @@ var Core = (function () {
     return payTo === 'card' ? (method === '代墊款' ? 'self' : 'vendor') : payTo;
   }
 
+  /** 會寫進 Excel「廠商」欄的名稱。ERP 比對不到不會報錯，會默默換成別家，所以只去頭尾空白、其餘一字不改 */
+  function erpVendor(inv, applicant) {
+    var card = inv.payMethod === CARD;
+    return String(card ? CARD_VENDOR : inv.payTo === 'self' ? applicant || '' : inv.vendor || '').trim();
+  }
+
   function unitCol(unit) { var u = UNITS.filter(function (x) { return x[0] === unit; })[0]; return u ? u[1] : ''; }
 
   function pickCode(cat, unit) {
@@ -348,7 +358,14 @@ var Core = (function () {
     if ((untaxed || tax) && Math.abs(untaxed + tax - total) > 1) warnings.push('銷售額＋營業稅與總計不符');
     if (isInvoice && inv.taxType === '應稅' && untaxed && Math.abs(Math.round(untaxed * 0.05) - tax) > 1) warnings.push('營業稅不是銷售額的 5%');
     if (!(water && inv.levy) && (inv.taxType === '免稅' || inv.taxType === '零稅率' || !isInvoice)) warnings.push('非應稅發票：匯入後請在 ERP 確認稅別');
-    if (inv.payTo === 'vendor' && inv.vendorKnown === false) warnings.push('廠商名單找不到這個名稱，匯入前請管理者確認');
+    // ctx.vendorState(名稱)：true＝名單裡有、false＝沒有、'error'＝查不到名單、其他＝還在查
+    var erp = erpVendor(inv, ctx.applicant);
+    if (erp && ctx.vendorState) {
+      var state = ctx.vendorState(erp);
+      if (state === false) errors.push('廠商名單裡沒有「' + erp + '」，請看上面的「廠商核對」');
+      else if (state === 'error') errors.push('廠商名單查不到（連線問題），請按「廠商核對」裡的重新核對');
+      else if (state !== true) errors.push('正在核對廠商名單…');
+    }
     (inv.unsure || []).length && warnings.push('辨識不確定：' + inv.unsure.join('、'));
     return { errors: errors, warnings: warnings };
   }
@@ -385,7 +402,7 @@ var Core = (function () {
       var card = inv.payMethod === CARD, self = !card && inv.payTo === 'self';
       var payTo = card ? 'card' : inv.payTo;
       var merchant = card ? clean(inv.vendor || inv.sellerName) : '';
-      var vendor = card ? CARD_VENDOR : self ? clean(applicant) : clean(inv.vendor);
+      var vendor = erpVendor(inv, applicant);
       var power = isPower(inv) ? { start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', floor: clean(inv.floor), bank: clean(inv.bank) } : null;
       var water = isWater(inv) ? { company: waterCompany(inv), start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', levyNote: inv.levy ? clean(inv.levyNote) : '' } : null;
       var key = [unitKey, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
@@ -497,7 +514,7 @@ var Core = (function () {
     }).filter(function (v) { return v.name; });
   }
 
-  return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
+  return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, erpVendor: erpVendor, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
            checklist: checklist, parseVendors: parseVendors, isPower: isPower, isWater: isWater, expandWater: expandWater, utilityPurpose: utilityPurpose, multiFloor: multiFloor, toIso: toIso, fixPower: fixPower, missingHouseholds: missingHouseholds, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
 })();
@@ -553,7 +570,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } }
 
   function blank(extra) {
-    var inv = { id: ++seq, docType: '統一發票', invoiceNo: '', date: today(), buyerTaxId: '53083937', sellerTaxId: '', sellerName: '', vendor: '', vendorKnown: null,
+    var inv = { id: ++seq, docType: '統一發票', invoiceNo: '', date: today(), buyerTaxId: '53083937', sellerTaxId: '', sellerName: '', vendor: '',
       summary: '', untaxed: '', tax: '', total: '', taxType: '應稅', units: [$('unit').value], shares: {}, sharesManual: false, categoryKey: '', suggested: '', purpose: '',
       payMethod: $('pay').value, payTo: $('payTo').value, payDate: '', kind: '', periodStart: '', periodEnd: '', meter: '', floor: '', bank: '國泰', levy: false, levyNote: '', unsure: [], duplicate: null, image: null, fileName: '', state: '' };
     Object.keys(extra || {}).forEach(function (k) { inv[k] = extra[k]; });
@@ -604,11 +621,75 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (payTo === 'card') return Core.CARD;
     return method === Core.CARD ? (payTo === 'self' ? '代墊款' : '電匯') : method;
   }
-  function checkVendor(inv) {
-    if (inv.payTo === 'card') { inv.vendorKnown = null; return refresh(); }
-    var name = inv.payTo === 'self' ? $('applicant').value.trim() : inv.vendor;
-    if (!name) { inv.vendorKnown = null; return refresh(); }
-    call('lookupVendor', { name: name }).then(function (r) { inv.vendorKnown = !!r.name; refresh(); }, function () {});
+  /* ---------- 廠商核對 ----------
+   * ERP 匯入時比對不到廠商不會報錯，會默默換成別家，所以名單裡沒有的名稱一律不能送出 */
+  var vendorCache = {}, vendorTimer = 0;
+  function vendorState(name) { return vendorCache[name] ? vendorCache[name].state : undefined; }
+  function checkVendors() {
+    clearTimeout(vendorTimer);
+    vendorTimer = setTimeout(function () {
+      invoices.forEach(function (inv) {
+        var name = Core.erpVendor(inv, $('applicant').value);
+        if (!name || inv.loading || vendorCache[name]) return;
+        var entry = vendorCache[name] = { state: 'pending', similar: [] };
+        call('lookupVendor', { name: name }).then(
+          function (r) { entry.state = !!r.name; entry.similar = r.similar || []; refresh(); },
+          function () { entry.state = 'error'; refresh(); });
+      });
+    }, 500);
+  }
+  function useVendor(inv, name) {
+    if (inv.payTo === 'self' && inv.payMethod !== Core.CARD) { $('applicant').value = name; store('req_name', name); refresh(); return; }
+    inv.vendor = name; rebuild(inv);
+  }
+  /* 名單裡沒有時出現的框；名稱沒變就不重畫，打到一半的字才不會不見 */
+  function vendorBox(inv) {
+    var box = inv.vendorBox;
+    if (!box) return;
+    var name = Core.erpVendor(inv, $('applicant').value), entry = vendorCache[name];
+    var show = !!name && !!entry && (entry.state === false || entry.state === 'error');
+    var key = show ? name + '|' + entry.state : '';
+    if (box.dataset.key === key) return;
+    box.dataset.key = key; box.textContent = ''; box.hidden = !show;
+    if (!show) return;
+    if (entry.state === 'error') {
+      box.appendChild(el('strong', { text: '廠商核對：名單查不到' }));
+      box.appendChild(el('button', { type: 'button', class: 'btn ghost', text: '重新核對', onclick: function () { delete vendorCache[name]; refresh(); } }));
+      return;
+    }
+    var self = inv.payTo === 'self' && inv.payMethod !== Core.CARD, card = inv.payMethod === Core.CARD;
+    box.appendChild(el('strong', { text: '廠商核對：名單裡沒有「' + name + '」' }));
+    box.appendChild(el('p', { text: card ? '信用卡固定匯給這家銀行，請管理者到「待上傳」更新廠商名單。' :
+      self ? '代墊款的廠商就是你本人。申請人姓名請填 ERP 廠商裡的寫法；ERP 還沒有你的資料，要先建立。' :
+      'ERP 找不到的名稱匯入時不會報錯，會默默換成別家，所以要先核對。' }));
+    if (card) return;
+    if (entry.similar.length) {
+      box.appendChild(el('p', { text: '是不是其中一家？點一下直接帶入：' }));
+      box.appendChild(el('div', { class: 'chips' }, entry.similar.map(function (n) {
+        return el('button', { type: 'button', class: 'btn ghost', text: n, onclick: function () { useVendor(inv, n); } });
+      })));
+    }
+    box.appendChild(el('p', { text: (entry.similar.length ? '都不是＝' : '') + (self ? 'ERP 沒有的話' : '新廠商') + '：先到 ERP「廠商管理」建立，再把代號和簡稱填回來（要一字不差）。' }));
+    var no = el('input', { class: 'num', maxlength: 20, placeholder: '例：B12345678' });
+    var nm = el('input', { maxlength: 60 });
+    nm.value = name; if (self) nm.readOnly = true;
+    var msg = el('p', { class: 'hint' });
+    var add = el('button', { type: 'button', class: 'btn ghost', text: '加入名單', onclick: function () {
+      var v = { no: no.value.trim(), name: nm.value.trim(), taxId: !self && Core.taxIdValid(inv.sellerTaxId || '') ? inv.sellerTaxId : '' };
+      if (!v.no || !v.name) { msg.textContent = '代號和簡稱都要填'; return; }
+      if (!confirm('ERP 裡已經建好「' + v.name + '」（代號 ' + v.no + '）了嗎？')) return;
+      add.disabled = true; msg.textContent = '加入中…';
+      call('addVendor', v).then(function (r) {
+        vendorCache[r.name] = { state: true, similar: [] };
+        if (self) refresh(); else useVendor(inv, r.name);
+      }, function (e) { add.disabled = false; msg.textContent = errText(e); });
+    } });
+    box.appendChild(el('div', { class: 'grid' }, [
+      el('label', {}, [document.createTextNode('ERP 廠商代號'), no]),
+      el('label', {}, [document.createTextNode('廠商簡稱'), nm]),
+      el('label', {}, [document.createTextNode('　'), add])
+    ]));
+    box.appendChild(msg);
   }
   /* 費用歸屬單位：可複選；選多個時各單位分攤金額（預設平均，可改），總和要等於發票總計 */
   function syncShares(inv) {
@@ -706,16 +787,18 @@ if (typeof module !== 'undefined') module.exports = Core;
       choice(inv, 'taxType', '稅別', ['應稅', '零稅率', '免稅', '不明'].map(function (x) { return [x, x]; })),
       field(inv, 'buyerTaxId', '買受人統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }),
       field(inv, 'sellerTaxId', '賣方統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }, function () {
-        call('lookupVendor', { taxId: inv.sellerTaxId }).then(function (r) { if (r.name) { inv.vendor = r.name; inv.vendorKnown = true; } if (r.name || (Core.isPower(inv) || Core.isWater(inv)) !== inv.hadPower) rebuild(inv); }, function () {});
+        call('lookupVendor', { taxId: inv.sellerTaxId }).then(function (r) { if (r.name) inv.vendor = r.name; if (r.name || (Core.isPower(inv) || Core.isWater(inv)) !== inv.hadPower) rebuild(inv); }, function () {});
       }),
-      field(inv, 'vendor', inv.payTo === 'card' ? '刷卡的商家（匯款廠商自動帶第一銀行）' : '廠商名稱（ERP 裡的寫法）', {}, function () { if ((Core.isPower(inv) || Core.isWater(inv)) !== inv.hadPower) rebuild(inv); checkVendor(inv); }),
+      field(inv, 'vendor', inv.payTo === 'card' ? '刷卡的商家（匯款廠商自動帶第一銀行）' : '廠商名稱（ERP 裡的寫法）', {}, function () { if ((Core.isPower(inv) || Core.isWater(inv)) !== inv.hadPower) rebuild(inv); }),
       field(inv, 'summary', '發票上的品名', {}),
-      choice(inv, 'payMethod', '付款方式', Core.PAY_METHODS.map(function (x) { return [x, x]; }), function () { inv.payTo = Core.syncPayTo(inv.payMethod, inv.payTo); rebuild(inv); checkVendor(inv); }),
-      choice(inv, 'payTo', '錢要付給誰', PAY_TO, function () { inv.payMethod = methodFor(inv.payTo, inv.payMethod); rebuild(inv); checkVendor(inv); }),
+      choice(inv, 'payMethod', '付款方式', Core.PAY_METHODS.map(function (x) { return [x, x]; }), function () { inv.payTo = Core.syncPayTo(inv.payMethod, inv.payTo); rebuild(inv); }),
+      choice(inv, 'payTo', '錢要付給誰', PAY_TO, function () { inv.payMethod = methodFor(inv.payTo, inv.payMethod); rebuild(inv); }),
       inv.payTo === 'card' ? null : field(inv, 'payDate', power ? '扣款日' : '付款日（知道再填）', { type: 'date' })
     ]);
     inv.msgs = el('ul', { class: 'msgs' });
-    var right = el('div', {}, [inv.state ? el('p', { class: 'hint', text: inv.state }) : null, grid, inv.msgs]);
+    inv.vendorBox = el('div', { class: 'vendorbox' });
+    inv.vendorBox.hidden = true;
+    var right = el('div', {}, [inv.state ? el('p', { class: 'hint', text: inv.state }) : null, grid, inv.vendorBox, inv.msgs]);
     return el('article', { class: 'card' }, [shot, right]);
   }
   function rebuild(inv) {
@@ -729,7 +812,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     var blocked = 0;
     invoices.forEach(function (inv) {
       syncShares(inv);
-      var r = Core.validate(inv, { applicant: $('applicant').value, cats: boot.categories, today: today(), all: invoices });
+      var r = Core.validate(inv, { applicant: $('applicant').value, cats: boot.categories, today: today(), all: invoices, vendorState: vendorState });
+      vendorBox(inv);
       inv.ok = !r.errors.length;
       if (!inv.ok) blocked++;
       if (!inv.msgs) return;
@@ -745,6 +829,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     var waiting = invoices.filter(function (i) { return i.loading; }).length;
     $('blockers').textContent = waiting ? '還有 ' + waiting + ' 張辨識中' : blocked ? '還有 ' + blocked + ' 張要修正，全部通過才能送出' : '';
     $('submit').disabled = busy || waiting > 0 || blocked > 0 || !invoices.length;
+    checkVendors();
   }
   function table(head, rows) {
     return el('div', { class: 'tablewrap' }, [el('table', {}, [
@@ -770,6 +855,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       }))
     ]);
   }
+  var IMPORT_TIP = '匯入 ERP 後請核對「廠商」欄；自來水代徵費用那張，另外把稅別改成「免稅」（ERP 匯入帶不進去）。';
   function download(reqs, label) {
     var data = Core.makeXls(XLSX, reqs, today());
     var url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.ms-excel' }));
@@ -805,7 +891,6 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!v.buyerTaxId) inv.buyerTaxId = '';
     if (!v.date) inv.date = '';
     inv.vendor = v.vendor || v.sellerName || '';
-    inv.vendorKnown = v.vendor ? true : false;
     inv.suggested = v.category || ''; inv.categoryKey = '';
     inv.unsure = v.unsure || []; inv.duplicate = v.duplicate || null;
     if (v.kind === '台電') inv.kind = '台電';
@@ -841,7 +926,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     inv.summary = '電費'; inv.suggested = '水電費';
     Core.fixPower(inv, v.address);
     var known = Core.POWER_VENDOR[inv.sellerTaxId];
-    if (!v.vendor && known) { inv.vendor = known; inv.vendorKnown = true; }
+    if (!v.vendor && known) inv.vendor = known;
     inv.purpose = inv.autoPurpose = Core.utilityPurpose(inv);
   }
   var queue = Promise.resolve();
@@ -863,7 +948,6 @@ if (typeof module !== 'undefined') module.exports = Core;
           found = Core.expandWater(found);
           inv.state = Core.missingHouseholds(found) || '已自動辨識，請對照照片確認';
           apply(inv, found[0]); rebuild(inv);
-          if (inv.payTo === 'self') checkVendor(inv);
           found.slice(1).forEach(function (v) {
             var more = blank({ fileName: file.name, image: inv.image, state: '同一個檔案裡的另一張' });
             apply(more, v); invoices.push(more); rebuild(more);
@@ -881,6 +965,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       var done = $('done'); done.textContent = ''; done.hidden = false;
       done.appendChild(el('h2', { text: '已送出 ' + r.requisitions.length + ' 張請購單' }));
       done.appendChild(el('p', { text: '送件編號 ' + r.batch + '。管理者在「待上傳」看得到，Excel 也可以在這裡再下載。' }));
+      done.appendChild(el('p', { class: 'hint', text: IMPORT_TIP }));
       done.appendChild(el('button', { type: 'button', class: 'btn primary', text: '下載 Excel', onclick: function () { download(r.requisitions, applicant); } }));
       r.requisitions.forEach(function (q) { done.appendChild(el('div', { class: 'req' }, [el('h3', { text: q.subject }), checklistView(q)])); });
       invoices = []; $('cards').textContent = '';
@@ -896,6 +981,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     call('adminList').then(function (list) {
       adminRows = list; var box = $('adminList'); box.textContent = '';
       if (!list.length) box.appendChild(el('p', { text: '目前沒有待上傳的請購單。' }));
+      else box.appendChild(el('p', { class: 'hint', text: IMPORT_TIP }));
       list.forEach(function (row) {
         row.box = el('input', { type: 'checkbox' });
         box.appendChild(el('div', { class: 'req' }, [
@@ -919,7 +1005,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' });
         var list = Core.parseVendors(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
         if (!confirm('讀到 ' + list.length + ' 家廠商，要取代目前的名單嗎？')) return;
-        call('adminSaveVendors', list).then(function (r) { $('vendorMsg').textContent = '已更新 ' + r.count + ' 家'; }, function (e) { $('vendorMsg').textContent = errText(e); });
+        call('adminSaveVendors', list).then(function (r) { vendorCache = {}; refresh(); $('vendorMsg').textContent = '已更新 ' + r.count + ' 家'; }, function (e) { $('vendorMsg').textContent = errText(e); });
       } catch (e) { $('vendorMsg').textContent = errText(e); }
     };
     fr.readAsArrayBuffer(file);
@@ -933,7 +1019,6 @@ if (typeof module !== 'undefined') module.exports = Core;
     fill($('pay'), Core.PAY_METHODS, '代墊款');
     $('applicant').value = store('req_name');
     $('applicant').addEventListener('input', function () { store('req_name', this.value.trim()); refresh(); });
-    $('applicant').addEventListener('change', function () { invoices.forEach(function (i) { if (i.payTo === 'self') checkVendor(i); }); });
     $('unit').addEventListener('change', function () { store('req_unit', this.value); });
     $('pay').addEventListener('change', function () { $('payTo').value = this.value === Core.CARD ? 'card' : this.value === '代墊款' ? 'self' : 'vendor'; });
     $('payTo').addEventListener('change', function () { $('pay').value = methodFor(this.value, $('pay').value); });
