@@ -199,16 +199,17 @@ var Core = (function () {
   }
 
   /* ---------- 自來水費（依 Gary 的正確版 Excel） ---------- */
-  var WATER_PREFIX = '臺北自來水';                  // 主旨開頭照正確版
+  /** 主旨開頭看帳單是哪一家開的 */
+  function waterCompany(inv) { return /[台臺]北自來水/.test(String(inv.sellerName || '') + String(inv.vendor || '')) ? '臺北自來水' : '台灣自來水'; }
   var WATER_ALIAS = { '台中店': '台中園道店' };      // 水費主旨裡的門市寫法（跟電費不同）
   function isWater(inv) { return !isPower(inv) && (inv.kind === '自來水' || /自來水/.test(String(inv.sellerName || '') + String(inv.vendor || ''))); }
   function waterPurpose(inv) {
     return [powerPeriod({ start: inv.periodStart, end: inv.periodEnd }), '水費', inv.levy ? '代徵費用' : ''].filter(Boolean).join(' ');
   }
-  /** 主旨：臺北自來水_台中園道店_1150805-1151005 水費_水號41036452008；代徵那張把水號換成明細 */
+  /** 主旨：台灣自來水_台中園道店_1150805-1151005 水費_水號41036452008；代徵那張把水號換成明細 */
   function waterSubject(q) {
     var w = q.water;
-    return [WATER_PREFIX, q.units.map(function (u) { return WATER_ALIAS[u] || u; }).join('+'), powerPeriod(w) + ' 水費',
+    return [w.company, q.units.map(function (u) { return WATER_ALIAS[u] || u; }).join('+'), powerPeriod(w) + ' 水費',
       w.levyNote || '水號' + w.meter].map(clean).filter(Boolean).join('_');
   }
   function utilityPurpose(inv) { return isWater(inv) ? waterPurpose(inv) : powerPurpose(inv); }
@@ -386,7 +387,7 @@ var Core = (function () {
       var merchant = card ? clean(inv.vendor || inv.sellerName) : '';
       var vendor = card ? CARD_VENDOR : self ? clean(applicant) : clean(inv.vendor);
       var power = isPower(inv) ? { start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', floor: clean(inv.floor), bank: clean(inv.bank) } : null;
-      var water = isWater(inv) ? { start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', levyNote: inv.levy ? clean(inv.levyNote) : '' } : null;
+      var water = isWater(inv) ? { company: waterCompany(inv), start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', levyNote: inv.levy ? clean(inv.levyNote) : '' } : null;
       var key = [unitKey, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
         .concat(self ? [] : [card ? merchant : vendor, clean(inv.purpose)])
         .concat(power ? ['台電', power.meter, power.start, power.end] : [])             // 台電：每個電號、每期一張
