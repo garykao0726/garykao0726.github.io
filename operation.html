@@ -1649,8 +1649,8 @@ function renderMgmt(){
     const push=(dir,sev,txt)=>_sig.push({st,dir,sev,txt});
     if(niPct<0) push('bad',200+Math.abs(niPct),`<b>${st}</b> 淨利估為負 ${fW(ni)}（淨利率 ${niPct.toFixed(1)}%）<span style="color:var(--text-sub)">— 首要把營業額衝到損益平衡點，還差 ${beGap.toFixed(0)} 萬</span>`);
     else if(ach!=null&&ach<100) push('warn',70+(100-ach),`<b>${st}</b> 達成 ${ach.toFixed(0)}%，未達標${gap>0?`（缺口 ${gap.toFixed(0)} 萬）`:''}<span style="color:var(--text-sub)">— 補業績缺口，催來客／轉換</span>`);
-    if(ach!=null&&ach>=130) push('good',60+(ach-130)/4,`<b>${st}</b> 達成 ${ach.toFixed(0)}%，大幅超標<span style="color:var(--text-sub)">— 把這波打法（檔期人力／補貨／搭銷）記成 SOP</span>`);
-    if(niPct>=22) push('good',58+(niPct-22),`<b>${st}</b> 淨利率估 ${niPct.toFixed(0)}%，體質最強<span style="color:var(--text-sub)">— 守住高毛利組合與回購</span>`);
+    if(ach!=null&&ach>=130) push('good',64+(ach-130)/4,`<b>${st}</b> 達成 ${ach.toFixed(0)}%，大幅超標<span style="color:var(--text-sub)">— 把這波打法（檔期人力／補貨／搭銷）記成 SOP</span>`);
+    if(niPct>=22) push('good',58+(niPct-22),`<b>${st}</b> 淨利率估 ${niPct.toFixed(0)}%，獲利體質強<span style="color:var(--text-sub)">— 守住高毛利組合與回購</span>`);
     if(rYoY!=null&&rYoY>=35) push('good',55+(rYoY-35)/4,`<b>${st}</b> 營收 YoY +${rYoY.toFixed(0)}%，成長動能最猛<span style="color:var(--text-sub)">— 找出成長來源、複製到其他通路</span>`);
     if(rMoM!=null&&rMoM<=-15) push('warn',62+(Math.abs(rMoM)-15)/2,`<b>${st}</b> 營收較上月 ${rMoM.toFixed(0)}%<span style="color:var(--text-sub)">— 留意客流／淡季，別讓缺口擴大</span>`);
   });
