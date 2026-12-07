@@ -163,7 +163,9 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
     <div class="card-hdr"><span class="card-lbl">結帳漏斗：卡在哪一關</span><span class="card-badge">GA4 · 使用者數</span></div>
     <div style="overflow-x:auto"><table class="ctbl" id="tbl-wh-funnel"></table></div>
   </div>
+  <div id="wh-new"></div>
   <div id="wh-pages"></div>
+  <div id="wh-log"></div>
 </div>
 
 <!-- ============ 流量總覽（週/月/上月 共用一組期間選擇器）============ -->
@@ -2523,7 +2525,9 @@ function renderWebh(){
   const stale=age>8?`<div class="wh-note" style="color:#c0392b">⚠️ 最新一週的資料結束於 ${ADW_WEEKS[ADW_WEEKS.length-1].end}，週一的自動排程可能沒跑。</div>`:'';
   renderWhTop_(d,g,stale);
   renderWhTodo_(d);
+  renderWhNew_(WH_PAGES[w.start]);
   renderWhPages_(WH_PAGES[w.start]);
+  renderWhLog_(WH_PAGES[w.start]);
 }
 function renderWhTop_(d,g,stale){
   const $=id=>document.getElementById(id), V=$('wh-verdict'), F=$('wh-funnel-card');
@@ -2553,8 +2557,25 @@ function renderWhTop_(d,g,stale){
     }).join('')+'</tbody>';
 }
 // 廣告週報的待處理清單裡跟官網有關的；同一類的併成一件，避免三個名額被同一種問題占滿
+function whSite_(actions){
+  return (actions||[]).filter(a=>!/^KOL/.test(a.title)&&(['ads_product','product_traffic','cvr','funnel_step','notset','utm','cro_late'].includes(a.kind)||/吃流量|整站轉換率|漏斗|落地頁|UTM|付費流量|資料先查/.test(a.title)));
+}
+// 同一件事跨週的識別碼：有商品代碼用代碼，沒有就用去掉數字的標題
+function whKey_(a){return a.sku?(a.kind==='ads_product'?'ads:':'sku:')+a.sku:'t:'+String(a.title).replace(/[0-9.,%]+/g,'').slice(0,24);}
+// 這件事到選定的那一週為止，已經連續出現幾週
+function whStreak_(a){
+  const k=whKey_(a); let n=0;
+  for(let i=WH_SEL;i>=0;i--){if((ADW_WEEKS[i].d.actions||[]).some(x=>whKey_(x)===k))n++;else break;}
+  return Math.max(n,1);
+}
+function whGone_(){
+  if(WH_SEL<1) return [];
+  const now=new Set((ADW_WEEKS[WH_SEL].d.actions||[]).map(whKey_)), seen=new Set();
+  if(!now.size) return [];
+  return whSite_(ADW_WEEKS[WH_SEL-1].d.actions).filter(a=>{const k=whKey_(a);if(!a.sku||now.has(k)||seen.has(k))return false;seen.add(k);return true;});
+}
 function whGroups_(actions){
-  const site=(actions||[]).filter(a=>!/^KOL/.test(a.title)&&(['ads_product','product_traffic','cvr','funnel_step','notset','utm','cro_late'].includes(a.kind)||/吃流量|整站轉換率|漏斗|落地頁|UTM|付費流量|資料先查/.test(a.title)));
+  const site=whSite_(actions);
   const def={
     data:{o:0,owner:'行銷'}, sold:{o:1,owner:'行銷',title:n=>`廣告還在導到已售完或下架的商品（${n} 個）`,do:'到廣告後台暫停，或改連到有現貨的同款。'},
     funnel:{o:2,owner:'官網'}, eat:{o:3,owner:'行銷＋商品',title:n=>`缺貨、預購或庫存很薄的商品還在吃流量（${n} 個）`,do:'先確認主力尺碼有沒有貨；沒有就暫停導流或改導分類頁，預購款要在標題旁寫出貨時間。'},
@@ -2570,9 +2591,10 @@ function whGroups_(actions){
   const rank=g=>g.items.some(a=>a.pri==='高')?0:g.items.some(a=>a.pri==='中')?1:2;
   return [...map.values()].sort((a,b)=>rank(a)-rank(b)||def[a.k].o-def[b.k].o||a.i-b.i).map(g=>{
     const f=def[g.k], a=g.items[0], multi=g.items.length>1&&f.title;
-    return {pri:a.pri,owner:f.owner,check:a.check,
+    const wk=x=>{const n=whStreak_(x);return n>1?`［第 ${n} 週］`:'';};
+    return {pri:a.pri,owner:f.owner,check:a.check,weeks:Math.max(...g.items.map(whStreak_)),
       title:multi?f.title(g.items.length):a.title,
-      why:multi?g.items.map(x=>x.title.replace(/^進行中的廣告連到(已售完|已下架或網址失效|預購)的商品 /,'').replace(/，還在吃流量$/,'')).join('、'):a.why,
+      why:multi?g.items.map(x=>x.title.replace(/^進行中的廣告連到(已售完|已下架或網址失效|預購)的商品 /,'').replace(/，還在吃流量$/,'')+wk(x)).join('、'):a.why,
       do:multi?f.do:a.do};
   });
 }
@@ -2582,11 +2604,12 @@ function renderWhTodo_(d){
   const list=whGroups_(d.actions);
   if(!list.length){box.innerHTML=`<div class="wh-todo-body">${d.actions&&d.actions.length?'這週沒有跟官網直接相關的待處理事項。':'這一週沒有留存待辦清單。'}</div>`;return;}
   const one=(x,n)=>`<div class="wh-todo"><div class="wh-num">${n}</div><div class="wh-todo-body"><div class="wh-todo-title">${E(x.title)}</div>
-    <span class="wh-tag ${x.pri==='高'?'red':x.pri==='中'?'amber':''}">優先度 ${E(x.pri)}</span><span class="wh-tag">建議負責：${E(x.owner)}</span>
+    <span class="wh-tag ${x.pri==='高'?'red':x.pri==='中'?'amber':''}">優先度 ${E(x.pri)}</span><span class="wh-tag">建議負責：${E(x.owner)}</span>${x.weeks>1?`<span class="wh-tag ${x.weeks>=3?'red':'amber'}">已連續 ${x.weeks} 週</span>`:'<span class="wh-tag">本週新出現</span>'}
     ${x.why?`<div>${E(x.why)}</div>`:''}${x.do?`<div><b>做法：</b>${E(x.do)}</div>`:''}${x.check?`<div>驗收：${E(x.check)}</div>`:''}</div></div>`;
   box.innerHTML=list.slice(0,3).map((x,i)=>one(x,i+1)).join('')+
     (list.length>3?`<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--rust)">其他 ${list.length-3} 件官網相關事項</summary>${list.slice(3).map((x,i)=>one(x,i+4)).join('')}</details>`:'')+
-    `<div class="wh-note">廣告素材、KOL、預算類的待辦在「廣告成效」分頁。</div>`;
+    (gone=>gone.length?`<div class="wh-note" style="color:#1a7a4a">✓ 上週有、這週沒再出現（可能已處理或已補貨）：${E(gone.map(a=>a.sku+(a.kind==='ads_product'?'（廣告）':'（流量）')).join('、'))}</div>`:'')(whGone_())+
+    `<div class="wh-note">週數是自動比對每週清單算的。廣告素材、KOL、預算類的待辦在「廣告成效」分頁。</div>`;
 }
 const WH_STATUS={sold_out:['已售完','red'],not_found:['下架','red'],preorder:['預購','amber'],thin_stock:['庫存薄','amber']};
 function whName_(x){
@@ -2631,6 +2654,50 @@ function renderWhPages_(p){
     `<div class="wh-note" style="margin-bottom:1.5rem">${when}${p.errors&&p.errors.length?' 這次沒讀到：'+ORINGO.esc(p.errors.join('；')):''}</div>`;
 }
 
+function renderWhNew_(p){
+  const box=document.getElementById('wh-new'), np=p&&p.new_products;
+  if(!np){box.innerHTML='';return;}
+  const n=v=>Number(v).toLocaleString(), E=ORINGO.esc, avg=np.site_atc_pct;
+  const verdict=m=>!m.matched?'<span class="wh-tag">查不到瀏覽紀錄</span>':m.w_views<100?'<span class="wh-tag amber">曝光太少，先給流量</span>':
+    m.w_atc_pct>=avg?'<span class="wh-tag" style="color:#1a7a4a;border-color:#1a7a4a">加購不輸全站平均</span>':'<span class="wh-tag red">加購低於平均，檢查商品頁</span>';
+  box.innerHTML=whTable_('新品追蹤：上架後有沒有起來',`近 ${np.window_days} 天上架`,['款式','上架','本週瀏覽','本週加購率','上架以來瀏覽','售出','營收','判讀'],
+    np.list.map(m=>`<tr><td class="wh-name">${E(m.name)}${m.colors>1?` <span class="wh-tag">${m.colors} 色</span>`:''}</td><td style="white-space:nowrap">${E(m.launched.slice(5).replace('-','/'))}（${m.days} 天）</td><td>${n(m.w_views)}</td><td>${m.w_atc_pct==null?'—':m.w_atc_pct+'%'}</td><td>${n(m.views)}</td><td>${n(m.bought)}</td><td>NT$${n(m.revenue)}</td><td>${verdict(m)}</td></tr>`),
+    `本週全站商品平均加購率 ${avg==null?'—':avg+'%'}。上架日是 Shopline 建檔日；「查不到瀏覽紀錄」代表沒人看，或 GA4 的品名跟 Shopline 不同。`,'這段期間沒有新上架的商品。');
+}
+function whLogVerdict_(r){
+  if(r.error) return '<span class="wh-tag">這次沒算出來</span>';
+  if(r.days_after<7||!r.before||!r.after) return `<span class="wh-tag amber">觀察中（第 ${Number(r.days_after)} 天，滿 7 天才判讀）</span>`;
+  const isProd=r.path.indexOf('/products/')===0;
+  const k=!r.path?'cvr_pct':isProd?'atc_pct':'bounce_pct', name=!r.path?'轉換率':isProd?'加購率':'跳出率';
+  if(r.path&&r.after.sessions<100&&r.after.views<100) return '<span class="wh-tag">流量太少，看不出來</span>';
+  const b=r.before[k], a=r.after[k];
+  if(!b||a==null) return '<span class="wh-tag">沒有改版前資料可比</span>';
+  const rel=(a-b)/b*(k==='bounce_pct'?-1:1);
+  return Math.abs(rel)<0.1?`<span class="wh-tag">${name}差不多</span>`:rel>0?`<span class="wh-tag" style="color:#1a7a4a;border-color:#1a7a4a">${name}變好</span>`:`<span class="wh-tag red">${name}變差</span>`;
+}
+function whLogNums_(r){
+  if(!r.before||!r.after) return '—';
+  const f=(label,k,unit)=>`<div style="white-space:nowrap">${label} ${r.before[k]==null?'—':r.before[k]+unit} → <b>${r.after[k]==null?'—':r.after[k]+unit}</b></div>`;
+  return !r.path?f('轉換率','cvr_pct','%')+f('看商品→加購','atc_pct','%')+f('購物車→結帳','checkout_pct','%'):f('加購率','atc_pct','%')+f('跳出率','bounce_pct','%')+f('進站','sessions','')+f('購買','purchases','');
+}
+function renderWhLog_(p){
+  const box=document.getElementById('wh-log'), E=ORINGO.esc;
+  if(!p||!p.log){box.innerHTML='';return;}
+  const url=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit#gid=${Number(p.log.gid)||0}`;
+  const add=`<a href="${url}" target="_blank" rel="noopener" style="color:var(--rust)">＋ 填一筆改版紀錄</a>`;
+  let html=whTable_('優化紀錄：改了什麼、有沒有效',add,['上線日','做了什麼','前 14 天 → 後','判讀'],
+    p.log.rows.map(r=>`<tr><td style="white-space:nowrap">${E(r.date)}</td><td class="wh-name">${E(r.what)}<div class="wh-note" style="margin:0">${E(r.path||'全站')}${r.owner?' · '+E(r.owner):''}${r.ref?' · '+E(r.ref):''}</div></td><td>${whLogNums_(r)}</td><td>${whLogVerdict_(r)}</td></tr>`),
+    `同期的檔期與廣告也會影響數字，不一定全是改版造成。${p.log.skipped?` 有 ${Number(p.log.skipped)} 列缺上線日或說明，沒有列入。`:''}`,
+    '還沒有紀錄。改版當天按右上角填三欄：上線日、做了什麼、頁面網址。下週一起這裡會自動比改版前後。');
+  const cro=p.cro||[];
+  if(cro.length){
+    const cnt=st=>cro.filter(x=>x.status===st).length;
+    html+=`<div class="card wh-block"><details><summary style="cursor:pointer;font-size:12px;font-weight:700">轉換率行動清單：完成 ${cnt('完成')}／${cro.length}，進行中 ${cnt('進行中')}，未開始 ${cnt('未開始')}</summary>
+      <div style="overflow-x:auto;margin-top:10px"><table class="ctbl"><thead><tr><th>編號</th><th>動作</th><th>負責</th><th>狀態</th></tr></thead><tbody>${cro.map(x=>`<tr><td>${E(x.id)}</td><td class="wh-name" style="max-width:560px">${E(x.action)}${x.note?`<div class="wh-note" style="margin:0">${E(x.note)}</div>`:''}</td><td>${E(x.owner)}</td><td style="white-space:nowrap">${E(x.status)}</td></tr>`).join('')}</tbody></table></div></details>
+      <div class="wh-note">狀態在<a href="marketing-agent.html" target="_blank" style="color:var(--rust)">行銷顧問頁</a>的「轉換率」分頁修改。</div></div>`;
+  }
+  box.innerHTML=html;
+}
 const RENDERED={overview:false,ads:false,revenue:false,social:false,goals:false};
 function switchTab(tab,btn){
   document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
