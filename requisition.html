@@ -170,6 +170,12 @@ var Core = (function () {
     }
     return inv;
   }
+  /** 清單式憑證寫了幾戶、實際辨識出幾戶；漏了回傳提醒文字 */
+  function missingHouseholds(found) {
+    var power = (found || []).filter(function (v) { return v.kind === '台電'; });
+    var said = Math.max.apply(null, [0].concat(power.map(function (v) { return Number(v.households) || 0; })));
+    return said > power.length ? '⚠ 這份憑證有 ' + said + ' 戶，只辨識出 ' + power.length + ' 戶，漏掉的請手動新增' : '';
+  }
   function rocCompact(iso) { return validDate(iso) ? (Number(iso.slice(0, 4)) - 1911) + iso.slice(5, 7) + iso.slice(8, 10) : ''; }
   function powerPeriod(p) { var a = rocCompact(p.start), b = rocCompact(p.end); return a && b ? a + '-' + b : ''; }
   /** 台電憑證的用途說明（自動帶，讓之後查得到） */
@@ -431,7 +437,7 @@ var Core = (function () {
 
   return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
-           checklist: checklist, parseVendors: parseVendors, isPower: isPower, fixPower: fixPower, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
+           checklist: checklist, parseVendors: parseVendors, isPower: isPower, fixPower: fixPower, missingHouseholds: missingHouseholds, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -744,6 +750,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function applyPower(inv, v) {
     ['periodStart', 'periodEnd', 'floor'].forEach(function (k) { inv[k] = String(v[k] || ''); });
     inv.meter = String(v.meter || '').replace(/\D/g, '');
+    if (inv.meter.length !== 11) inv.meter = '';   // 常見誤讀成收費日，寧可空著讓人填
     inv.payDate = String(v.chargeDate || '');
     inv.payMethod = '電匯'; inv.payTo = 'vendor';
     inv.summary = '電費'; inv.suggested = '水電費';
@@ -768,7 +775,7 @@ if (typeof module !== 'undefined') module.exports = Core;
           if (invoices.indexOf(inv) < 0) return;
           if (!found) return rebuild(inv);
           if (!found.length) { inv.state = '沒有辨識出發票，請手動填寫'; return rebuild(inv); }
-          inv.state = '已自動辨識，請對照照片確認';
+          inv.state = Core.missingHouseholds(found) || '已自動辨識，請對照照片確認';
           apply(inv, found[0]); rebuild(inv);
           if (inv.payTo === 'self') checkVendor(inv);
           found.slice(1).forEach(function (v) {
