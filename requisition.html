@@ -154,6 +154,26 @@ var Core = (function () {
   var PAY_METHODS = ['代墊款', CARD, '電匯', '月結', '現金', '支票'];
   var HEADER = ['請購主旨', '請購日期', '到貨日期', '採購類型', '庫點', '條碼/自編號碼', '品名', '單價', '數量', '報價', '廠商', '用途', '商品備註', '採購備註', '請購備註', '外幣購買', '外幣', '序號陣列', '統一廠商'];
 
+  /* ---------- 台電電費（只有電力公司的憑證用這套格式） ---------- */
+  var POWER_VENDOR = { '51868406': '台灣電力公司B51868406' };   // 台電各區營業處統編不同，ERP 裡的寫法照這張表
+  var BRANCH_TAX_IDS = ['55170801'];                            // 分公司統編（台中），台電憑證會開這個
+  var STORE_ALIAS = { '台中店': '園道店' };                      // 電費主旨裡的門市寫法
+  function isPower(inv) {
+    return inv.kind === '台電' || /[台臺]灣電力/.test(String(inv.sellerName || '') + String(inv.vendor || '')) || POWER_VENDOR.hasOwnProperty(inv.sellerTaxId);
+  }
+  function rocCompact(iso) { return validDate(iso) ? (Number(iso.slice(0, 4)) - 1911) + iso.slice(5, 7) + iso.slice(8, 10) : ''; }
+  function powerPeriod(p) { var a = rocCompact(p.start), b = rocCompact(p.end); return a && b ? a + '-' + b : ''; }
+  /** 台電憑證的用途說明（自動帶，讓之後查得到） */
+  function powerPurpose(inv) {
+    return [powerPeriod({ start: inv.periodStart, end: inv.periodEnd }), '電費', clean(inv.floor)].filter(Boolean).join(' ');
+  }
+  /** 主旨：台灣電力_園道店_1150908-1151108 電費_1樓_電號07881362104_1201國泰扣款 */
+  function powerSubject(q) {
+    var p = q.power;
+    return ['台灣電力', q.units.map(function (u) { return STORE_ALIAS[u] || u; }).join('+'), powerPeriod(p) + ' 電費', p.floor, '電號' + p.meter,
+      q.payDate ? q.payDate.slice(5, 7) + q.payDate.slice(8, 10) + p.bank + '扣款' : ''].map(clean).filter(Boolean).join('_');
+  }
+
   /** 付款方式與付款對象要一致：公司信用卡一律付給發卡銀行 */
   function syncPayTo(method, payTo) {
     if (method === CARD) return 'card';
@@ -238,6 +258,13 @@ var Core = (function () {
     if (!validDate(inv.date)) errors.push('發票日期不正確');
     else if (inv.date > ctx.today) errors.push('發票日期在今天之後');
     if (!(total > 0)) errors.push('總計金額要大於 0');
+    var power = isPower(inv);
+    if (power) {
+      if (!validDate(inv.periodStart) || !validDate(inv.periodEnd) || inv.periodStart > inv.periodEnd) errors.push('請填電費的計費期間');
+      else if (inv.periodEnd > ctx.today) errors.push('計費期間最後一天在今天之後');
+      if (!/^\d{11}$/.test(inv.meter || '')) errors.push('電號應為 11 碼數字');
+      if (inv.payTo === 'vendor' && !inv.payDate) warnings.push('沒有填扣款日，主旨不會寫扣款');
+    }
     if (clean(inv.purpose).length < 2) errors.push('請寫用途說明（讓之後的人找得到）');
     if (PAY_METHODS.indexOf(inv.payMethod) < 0) errors.push('請選付款方式');
     if (isInvoice && !/^[A-Z]{2}\d{8}$/.test(inv.invoiceNo || '')) errors.push('發票號碼應為 2 碼英文＋8 碼數字');
@@ -247,7 +274,7 @@ var Core = (function () {
     if (inv.payTo === 'vendor' && !clean(inv.vendor)) errors.push('請填廠商名稱');
     if (inv.payMethod === CARD && !clean(inv.vendor || inv.sellerName)) errors.push('請填刷卡的商家');
     if (inv.payMethod === CARD && !isInvoice) warnings.push('金額請填信用卡帳單上的台幣金額');
-    if (isInvoice && inv.buyerTaxId !== COMPANY_TAX_ID) warnings.push('買受人統編不是公司統編，請確認');
+    if (isInvoice && inv.buyerTaxId !== COMPANY_TAX_ID && !(power && BRANCH_TAX_IDS.indexOf(inv.buyerTaxId) >= 0)) warnings.push('買受人統編不是公司統編，請確認');
     if (isInvoice && !taxIdValid(inv.sellerTaxId || '')) warnings.push('賣方統編檢查不通過，請對照發票');
     if ((untaxed || tax) && Math.abs(untaxed + tax - total) > 1) warnings.push('銷售額＋營業稅與總計不符');
     if (isInvoice && inv.taxType === '應稅' && untaxed && Math.abs(Math.round(untaxed * 0.05) - tax) > 1) warnings.push('營業稅不是銷售額的 5%');
@@ -262,6 +289,7 @@ var Core = (function () {
   function shortCat(name) { return name.replace(/（.*?）/g, '').split('・')[0].replace('廣告：', '廣告'); }
 
   function subjectFor(q) {
+    if (q.power && q.payTo === 'vendor') return powerSubject(q);
     var months = uniq(q.lines.map(function (l) { return rocYM(l.date); })).sort();
     var ym = months.length > 1 ? months[0] + '-' + months[months.length - 1] : months[0];
     var cats = short(q.lines.map(function (l) { return shortCat(l.categoryName); }), 2);
@@ -288,10 +316,13 @@ var Core = (function () {
       var payTo = card ? 'card' : inv.payTo;
       var merchant = card ? clean(inv.vendor || inv.sellerName) : '';
       var vendor = card ? CARD_VENDOR : self ? clean(applicant) : clean(inv.vendor);
+      var power = isPower(inv) ? { start: inv.periodStart || '', end: inv.periodEnd || '', meter: inv.meter || '', floor: clean(inv.floor), bank: clean(inv.bank) } : null;
       var key = [unitKey, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
-        .concat(self ? [] : [card ? merchant : vendor, clean(inv.purpose)]).join('|');
+        .concat(self ? [] : [card ? merchant : vendor, clean(inv.purpose)])
+        .concat(power ? ['台電', power.meter, power.start, power.end] : []).join('|');   // 台電：每個電號、每期一張
       if (!map[key]) {
         map[key] = { applicant: clean(applicant), applicantLabel: applicantLabel, reqDept: reqDept || '', unit: unitKey, units: units, payMethod: inv.payMethod, payTo: payTo, payDate: card ? '' : inv.payDate || '', filed: today || '', vendorLabel: card ? merchant : self ? '' : vendor, lines: [] };
+        if (power) map[key].power = power;
         order.push(key);
       }
       // 跨部門：每個單位一列、各自的分攤金額與該單位適用的科目；圖檔只放第一列
@@ -319,9 +350,11 @@ var Core = (function () {
         var first = i === 0;
         var nos = uniq(q.lines.map(function (x) { return x.invoiceNo; }));
         // 公司信用卡：到貨日期填刷卡日（沿用 ERP 現有寫法）
-        var arrive = q.payTo === 'card' ? q.lines.map(function (x) { return x.date; }).sort().pop() : today;
+        // 台電電費：請購日期、到貨日期都填計費期間最後一天
+        var powerDay = q.power && validDate(q.power.end) ? q.power.end : '';
+        var arrive = powerDay || (q.payTo === 'card' ? q.lines.map(function (x) { return x.date; }).sort().pop() : today);
         rows.push([
-          first ? q.subject : '', first ? { date: today } : '', first ? { date: arrive } : '', first ? '費用' : '', '',
+          first ? q.subject : '', first ? { date: powerDay || today } : '', first ? { date: arrive } : '', first ? '費用' : '', '',
           { text: l.barcode }, l.itemName, l.total, 1, '含稅', l.vendor, l.categoryName,
           [l.invoiceNo && '發票' + l.invoiceNo, rocDate(l.date), l.summary || l.purpose, l.split ? '分攤' + l.unit : ''].filter(Boolean).join(' '),
           first ? [nos.length ? '發票:' + nos.join(',') : '', '付款:' + q.payMethod + (q.payDate ? ' ' + q.payDate : ''), '申請:' + (q.applicantLabel || q.applicant), '歸屬:' + q.unit].filter(Boolean).join('／') : '',
@@ -389,7 +422,7 @@ var Core = (function () {
 
   return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
-           checklist: checklist, parseVendors: parseVendors, rocYM: rocYM, money: money };
+           checklist: checklist, parseVendors: parseVendors, isPower: isPower, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -445,7 +478,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function blank(extra) {
     var inv = { id: ++seq, docType: '統一發票', invoiceNo: '', date: today(), buyerTaxId: '53083937', sellerTaxId: '', sellerName: '', vendor: '', vendorKnown: null,
       summary: '', untaxed: '', tax: '', total: '', taxType: '應稅', units: [$('unit').value], shares: {}, sharesManual: false, categoryKey: '', suggested: '', purpose: '',
-      payMethod: $('pay').value, payTo: $('payTo').value, payDate: '', unsure: [], duplicate: null, image: null, fileName: '', state: '' };
+      payMethod: $('pay').value, payTo: $('payTo').value, payDate: '', kind: '', periodStart: '', periodEnd: '', meter: '', floor: '', bank: '國泰', unsure: [], duplicate: null, image: null, fileName: '', state: '' };
     Object.keys(extra || {}).forEach(function (k) { inv[k] = extra[k]; });
     return inv;
   }
@@ -454,7 +487,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function field(inv, key, label, attrs, after) {
     var i = el('input', attrs || {});
     i.value = inv[key] === 0 ? '0' : (inv[key] || '');
-    i.addEventListener('input', function () { inv[key] = key === 'invoiceNo' ? i.value.replace(/[\s-]/g, '').toUpperCase() : i.value.trim(); refresh(); });
+    i.addEventListener('input', function () { inv[key] = key === 'invoiceNo' ? i.value.replace(/[\s-]/g, '').toUpperCase() : key === 'meter' ? i.value.replace(/\D/g, '') : i.value.trim(); refresh(); });
     if (after) i.addEventListener('change', function () { after(i); });
     return el('label', { class: attrs && attrs.wide ? 'wide' : false }, [document.createTextNode(label), i]);
   }
@@ -542,7 +575,32 @@ if (typeof module !== 'undefined') module.exports = Core;
       chips, us.length > 1 ? shares : null
     ]);
   }
+  /* 台電憑證多出來的欄位；改了期間或樓層，自動帶的用途說明跟著更新 */
+  function syncPurpose(inv) {
+    var next = Core.powerPurpose(inv);
+    if (!inv.purpose || inv.purpose === inv.autoPurpose) { inv.purpose = next; if (inv.purposeInput) inv.purposeInput.value = next; }
+    inv.autoPurpose = next;
+    refresh();
+  }
+  function powerFields(inv) {
+    var sync = function () { syncPurpose(inv); };
+    return el('div', { class: 'wide grid power' }, [
+      field(inv, 'periodStart', '計費期間起', { type: 'date' }, sync),
+      field(inv, 'periodEnd', '計費期間迄（請購日、到貨日用這天）', { type: 'date' }, sync),
+      field(inv, 'meter', '電號（11 碼）', { class: 'num', inputmode: 'numeric', maxlength: 15 }),
+      field(inv, 'floor', '樓層', { placeholder: '例：1樓', maxlength: 8 }, sync),
+      field(inv, 'bank', '扣款銀行', { maxlength: 8 })
+    ]);
+  }
   function buildCard(inv) {
+    var power = Core.isPower(inv);
+    inv.hadPower = power;
+    if (power) {
+      if (!inv.categoryKey && !inv.suggested) inv.suggested = '水電費';
+      if (!inv.summary) inv.summary = '電費';
+    }
+    var purposeField = field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 30 });
+    inv.purposeInput = purposeField.lastChild;
     var shot = el('div', { class: 'shot' }, [el('p', { text: inv.fileName || '手動新增' })]);
     if (inv.image && inv.image.mime !== 'application/pdf') {
       var img = el('img', { alt: '發票影像', src: 'data:' + inv.image.mime + ';base64,' + inv.image.data });
@@ -554,7 +612,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     } }));
     var grid = el('div', { class: 'grid' }, [
       categorySelect(inv),
-      field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 30 }),
+      purposeField,
+      power ? powerFields(inv) : null,
       unitsPicker(inv),
       choice(inv, 'docType', '憑證種類', ['統一發票', '收據', '帳單', '其他'].map(function (x) { return [x, x]; })),
       field(inv, 'invoiceNo', '發票號碼', { class: 'num', placeholder: 'AB12345678', maxlength: 12 }, function () {
@@ -568,13 +627,13 @@ if (typeof module !== 'undefined') module.exports = Core;
       choice(inv, 'taxType', '稅別', ['應稅', '零稅率', '免稅', '不明'].map(function (x) { return [x, x]; })),
       field(inv, 'buyerTaxId', '買受人統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }),
       field(inv, 'sellerTaxId', '賣方統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }, function () {
-        call('lookupVendor', { taxId: inv.sellerTaxId }).then(function (r) { if (r.name) { inv.vendor = r.name; inv.vendorKnown = true; rebuild(inv); } }, function () {});
+        call('lookupVendor', { taxId: inv.sellerTaxId }).then(function (r) { if (r.name) { inv.vendor = r.name; inv.vendorKnown = true; } if (r.name || Core.isPower(inv) !== inv.hadPower) rebuild(inv); }, function () {});
       }),
-      field(inv, 'vendor', inv.payTo === 'card' ? '刷卡的商家（匯款廠商自動帶第一銀行）' : '廠商名稱（ERP 裡的寫法）', {}, function () { checkVendor(inv); }),
+      field(inv, 'vendor', inv.payTo === 'card' ? '刷卡的商家（匯款廠商自動帶第一銀行）' : '廠商名稱（ERP 裡的寫法）', {}, function () { if (Core.isPower(inv) !== inv.hadPower) rebuild(inv); checkVendor(inv); }),
       field(inv, 'summary', '發票上的品名', {}),
       choice(inv, 'payMethod', '付款方式', Core.PAY_METHODS.map(function (x) { return [x, x]; }), function () { inv.payTo = Core.syncPayTo(inv.payMethod, inv.payTo); rebuild(inv); checkVendor(inv); }),
       choice(inv, 'payTo', '錢要付給誰', PAY_TO, function () { inv.payMethod = methodFor(inv.payTo, inv.payMethod); rebuild(inv); checkVendor(inv); }),
-      inv.payTo === 'card' ? null : field(inv, 'payDate', '付款日（知道再填）', { type: 'date' })
+      inv.payTo === 'card' ? null : field(inv, 'payDate', power ? '扣款日' : '付款日（知道再填）', { type: 'date' })
     ]);
     inv.msgs = el('ul', { class: 'msgs' });
     var right = el('div', {}, [inv.state ? el('p', { class: 'hint', text: inv.state }) : null, grid, inv.msgs]);
@@ -618,7 +677,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     var total = q.lines.reduce(function (s, l) { return s + l.total; }, 0);
     return el('div', { class: 'req' }, [
       el('h3', { text: q.subject }),
-      el('p', { class: 'hint', text: q.lines.length + ' 列，合計 ' + fmt(total) + ' 元' }),
+      el('p', { class: 'hint', text: q.lines.length + ' 列，合計 ' + fmt(total) + ' 元' + (q.power && q.power.end ? '　請購日期、到貨日期：' + q.power.end + '（計費期間最後一天）' : '') }),
       table(['發票', '費用類別', '歸屬單位', '科目代碼', '廠商', '金額'], q.lines.map(function (l) { return [l.invoiceNo || '（無號碼）', l.categoryName, l.unit, l.code, l.vendor, fmt(l.total)]; }))
     ]);
   }
@@ -670,6 +729,19 @@ if (typeof module !== 'undefined') module.exports = Core;
     inv.vendorKnown = v.vendor ? true : false;
     inv.suggested = v.category || ''; inv.categoryKey = '';
     inv.unsure = v.unsure || []; inv.duplicate = v.duplicate || null;
+    if (v.kind === '台電') inv.kind = '台電';
+    if (Core.isPower(inv)) applyPower(inv, v);
+  }
+  function applyPower(inv, v) {
+    ['periodStart', 'periodEnd', 'floor'].forEach(function (k) { inv[k] = String(v[k] || ''); });
+    inv.meter = String(v.meter || '').replace(/\D/g, '');
+    inv.payDate = String(v.chargeDate || '');
+    inv.payMethod = '電匯'; inv.payTo = 'vendor';
+    inv.summary = '電費'; inv.suggested = '水電費';
+    var known = Core.POWER_VENDOR[inv.sellerTaxId];
+    if (!v.vendor && known) { inv.vendor = known; inv.vendorKnown = true; }
+    if (/向上路|台中分公司|臺中分公司/.test(String(v.address || ''))) { inv.units = ['台中店']; inv.shares = {}; }
+    inv.purpose = inv.autoPurpose = Core.powerPurpose(inv);
   }
   var queue = Promise.resolve();
   function addFiles(list) {
