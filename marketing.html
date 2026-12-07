@@ -98,6 +98,20 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
 .insight-title{font-size:13px;font-weight:700;color:var(--text)}
 .insight-body{font-size:12px;color:var(--text-sub);line-height:1.7}
 .insight-data{font-size:10px;font-family:'Space Mono',monospace;color:var(--text-muted);margin-top:7px;padding-top:7px;border-top:1px dashed var(--border)}
+.wh-block{margin-bottom:1.25rem}
+.wh-verdict{margin-bottom:1.25rem;border-left:6px solid var(--border2);font-size:15px;line-height:1.8}
+.wh-verdict b{font-size:17px}
+.wh-todo{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.wh-todo:last-child{border-bottom:none}
+.wh-num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--green);color:var(--sand);font:700 13px 'Space Mono',monospace;display:flex;align-items:center;justify-content:center}
+.wh-todo-body{min-width:0;font-size:12px;line-height:1.8;color:var(--text-sub);overflow-wrap:anywhere}
+.wh-todo-title{font-size:14px;font-weight:700;color:var(--text)}
+.wh-tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:4px;border:1px solid var(--border2);margin-right:5px;white-space:nowrap;color:var(--text-sub)}
+.wh-tag.red{color:#c0392b;border-color:#c0392b}.wh-tag.amber{color:#8a6500;border-color:#d4a72c}
+.wh-half>.card{min-width:0}
+.wh-note{font-size:11px;color:var(--text-muted);line-height:1.8;margin:8px 0 0}
+.ctbl td.wh-name{font-family:'Noto Sans TC',sans-serif;min-width:150px;max-width:320px;overflow-wrap:anywhere}
+.wh-name a{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--border2)}
 </style>
 </head>
 <body>
@@ -117,7 +131,8 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
 </header>
 
 <nav class="tabs">
-  <button class="tab active" onclick="switchTab('overview',this)">📊 流量總覽</button>
+  <button class="tab active" onclick="switchTab('health',this)">🩺 官網體質</button>
+  <button class="tab" onclick="switchTab('overview',this)">📊 流量總覽</button>
   <button class="tab" onclick="switchTab('ads',this)">💰 廣告成效</button>
   <button class="tab" onclick="switchTab('goals',this)">🎯 年度目標</button>
   <button class="tab" onclick="location.href='kol.html'" title="開啟 KOL 成效儀表板">🎤 KOL 成效 ↗</button>
@@ -130,8 +145,29 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
   ⏳ 正在載入行銷數據...
 </div>
 
+<!-- ============ 官網體質（週一先看這頁）============
+     轉換率／漏斗／待辦＝「廣告週報」分頁（跟廣告成效頁、Chat 週報同一份）；頁面榜＝「官網體質週報」分頁（marketing-gas 官網體質.js） -->
+<div class="tab-panel active" id="panel-health">
+  <div class="sec-hdr">
+    <div class="sec-title">本週官網體質</div>
+    <div class="sec-date" id="wh-period">—</div>
+  </div>
+  <div class="mswitch" id="wh-switch" style="margin-bottom:1rem"></div>
+  <div class="card wh-verdict" id="wh-verdict">⏳ 載入中…</div>
+  <div class="kpi4" id="wh-kpi"></div>
+  <div class="card wh-block" id="wh-todo-card" style="display:none">
+    <div class="card-hdr"><span class="card-lbl">這週先做這 3 件事</span><span class="card-badge">依優先序 · 規則產生</span></div>
+    <div id="wh-todo"></div>
+  </div>
+  <div class="card wh-block" id="wh-funnel-card" style="display:none">
+    <div class="card-hdr"><span class="card-lbl">結帳漏斗：卡在哪一關</span><span class="card-badge">GA4 · 使用者數</span></div>
+    <div style="overflow-x:auto"><table class="ctbl" id="tbl-wh-funnel"></table></div>
+  </div>
+  <div id="wh-pages"></div>
+</div>
+
 <!-- ============ 流量總覽（週/月/上月 共用一組期間選擇器）============ -->
-<div class="tab-panel active" id="panel-overview">
+<div class="tab-panel" id="panel-overview">
   <div class="sec-hdr">
     <div class="sec-title" id="period-title">本週關鍵指標</div>
     <div class="sec-date" id="overview-date">2026 / 04 / 21 – 04 / 27</div>
@@ -1043,7 +1079,7 @@ function buildRoasCheck(summaryRows){
 async function loadData(){
   const banner=document.getElementById('data-status-banner');
   try{
-    const [rows, weeklyRows, monthlyRows, erpRows, summaryRows, mopsRows, kolRows, adwRows] = await Promise.all([
+    const [rows, weeklyRows, monthlyRows, erpRows, summaryRows, mopsRows, kolRows, adwRows, webhRows] = await Promise.all([
       loadGviz('行銷儀錶板數據'),
       loadGviz('週報數據').catch(() => null),
       loadGviz('月度數據').catch(() => null),
@@ -1051,10 +1087,11 @@ async function loadData(){
       loadGviz('行銷週報彙總').catch(() => null),
       loadGviz('月度營運').catch(() => null),
       loadGviz('KOL月度成效v2').then(r=>r&&r.length&&typeof r[0][0]==='string'&&/^\d{4}\/\d{2}/.test(r[0][0])?r:loadGviz('KOL月度成效')).catch(() => loadGviz('KOL月度成效')).catch(() => null),   // v2＝廣告 ID 對 GA4（舊分頁只認網址帶 kol，嚴重偏低）；gviz 對不存在的分頁會回第一個分頁，所以驗第一欄
-      loadGviz('廣告週報').catch(() => null)
+      loadGviz('廣告週報').catch(() => null),
+      loadGviz('官網體質週報').catch(() => null)
     ]);
     buildRoasCheck(summaryRows);
-    parseAdw(adwRows); applyAdwToRoasCheck();   // 2026-10-26：資料健康度／GA4vsMeta／線上線下／通路拆分四張卡改吃「廣告週報」（舊「行銷週報彙總」8/3 後停寫）
+    parseAdw(adwRows); try{parseWebh(webhRows); renderWebh();}catch(e){console.error('renderWebh',e);document.getElementById('wh-verdict').textContent='官網體質頁載入失敗（'+e.message+'）';} applyAdwToRoasCheck();   // 2026-10-26：資料健康度／GA4vsMeta／線上線下／通路拆分四張卡改吃「廣告週報」（舊「行銷週報彙總」8/3 後停寫）
     // 全通路（四門市+官網）每月新客/回購成交筆數，跟 operation.html 讀同一張「月度營運」表、同樣的全通路加總邏輯
     MOPS_MONTHLY={};
     if(mopsRows){mopsRows.forEach(r=>{
@@ -1103,6 +1140,7 @@ async function loadData(){
     document.querySelector('.data-tag').textContent='LIVE DATA';
   }catch(e){
     console.error('loadData',e);
+    if(!ADW_WEEKS.length) document.getElementById('wh-verdict').textContent='資料載入失敗，這頁暫時沒有內容。';
     banner.innerHTML='⚠️ 資料載入失敗（'+e.message+'）。顯示示意數據。';
   }
 }
@@ -2453,6 +2491,146 @@ function renderGoalsFeasibility(p,pace){
 }
 
 // ===== Tab switcher（lazy render） =====
+
+// ===== 官網體質（週一首頁）=====
+// 轉換率／漏斗／待辦沿用 ADW_WEEKS（廣告週報），頁面榜來自「官網體質週報」；兩邊用週起日對齊。
+let WH_PAGES={}, WH_SEL=-1;
+const WH_CVR={target:0.35,warn:0.28,alarm:0.20};
+const WH_STEP_TARGET={add_to_cart:4.5,begin_checkout:45};   // 轉換率行動清單 C6／C7 的目標(%)
+function parseWebh(rows){
+  WH_PAGES={};
+  (rows||[]).forEach(r=>{
+    let d=null;try{d=JSON.parse(r[3]||'null');}catch(e){}
+    // gviz 找不到分頁時會回第一個分頁，所以一定要驗內容形狀
+    if(d&&d.week&&d.week.start&&Array.isArray(d.wasted)) WH_PAGES[d.week.start]=d;
+  });
+}
+function whLevel_(cv){
+  if(cv>=WH_CVR.target) return {c:'#1a7a4a',t:'達到目標 0.35%'};
+  if(cv>=WH_CVR.warn) return {c:'#b8860b',t:'低於目標 0.35%、高於警告線 0.28%'};
+  if(cv>=WH_CVR.alarm) return {c:'#d35400',t:'低於警告線 0.28%'};
+  return {c:'#c0392b',t:'低於警報線 0.20%'};
+}
+function selectWh(i){WH_SEL=i;renderWebh();}
+function renderWebh(){
+  const $=id=>document.getElementById(id);
+  if(!ADW_WEEKS.length){$('wh-verdict').textContent='讀不到「廣告週報」資料，這頁暫時沒有內容。請重新整理，若持續發生請查週一的自動排程。';return;}
+  if(WH_SEL<0||WH_SEL>=ADW_WEEKS.length) WH_SEL=ADW_WEEKS.length-1;
+  $('wh-switch').innerHTML=ADW_WEEKS.slice(-6).map((w,k,arr)=>{const i=ADW_WEEKS.length-arr.length+k;return `<button class="${i===WH_SEL?'active':''}" onclick="selectWh(${i})">${adwLbl_(w.start,w.end)}</button>`;}).join('');
+  const w=ADW_WEEKS[WH_SEL], d=w.d, g=d.ga4;
+  $('wh-period').textContent=`${w.start} ～ ${w.end} · 更新 ${d.built_at}`;
+  const age=Math.floor((Date.now()-new Date(ADW_WEEKS[ADW_WEEKS.length-1].end+'T23:59:59+08:00'))/86400000);
+  const stale=age>8?`<div class="wh-note" style="color:#c0392b">⚠️ 最新一週的資料結束於 ${ADW_WEEKS[ADW_WEEKS.length-1].end}，週一的自動排程可能沒跑。</div>`:'';
+  renderWhTop_(d,g,stale);
+  renderWhTodo_(d);
+  renderWhPages_(WH_PAGES[w.start]);
+}
+function renderWhTop_(d,g,stale){
+  const $=id=>document.getElementById(id), V=$('wh-verdict'), F=$('wh-funnel-card');
+  if(!g){V.innerHTML='這週的 GA4 資料讀取失敗，轉換率與漏斗沒有數字。'+stale;V.style.borderLeftColor='#b09a88';$('wh-kpi').innerHTML='';F.style.display='none';return;}
+  const cv=Number(g.cvr_pct), pv=Number(g.prev_cvr_pct), L=whLevel_(cv);
+  const gaps=(g.funnel||[]).filter(s=>WH_STEP_TARGET[s.event]&&s.pct_of_previous_step!=null)
+    .map(s=>({s,r:s.pct_of_previous_step/WH_STEP_TARGET[s.event]})).filter(x=>x.r<1).sort((a,b)=>a.r-b.r);
+  const gapName=gaps.length?(i=>(i>0?g.funnel[i-1].step+'→':'')+gaps[0].s.step)(g.funnel.indexOf(gaps[0].s)):'';
+  const gap=gaps.length?`離目標最遠的一關是「<b>${ORINGO.esc(gapName)}</b>」：${gaps[0].s.pct_of_previous_step}%（目標 ${WH_STEP_TARGET[gaps[0].s.event]}%）。`:'';
+  const trend=!pv?'':cv>pv?`比上週 ${pv}% 上升。`:cv<pv?`比上週 ${pv}% 下降。`:`跟上週持平。`;
+  V.style.borderLeftColor=L.c;
+  V.innerHTML=`整站轉換率 <b style="color:${L.c}">${cv}%</b>，${L.t}，${trend}${gap}`+stale;
+  const chg=(c,p)=>p?`上週 ${Number(p).toLocaleString()}（${c>=p?'+':''}${((c-p)/p*100).toFixed(1)}%）`:'';
+  renderKPIs('wh-kpi',{
+    '整站轉換率':{v:cv+'%',delta:null,vs:`目標 0.35%／警告 0.28%`,color:L.c},
+    '工作階段':{v:Number(g.sessions).toLocaleString(),delta:null,vs:chg(g.sessions,g.prev_sessions),color:'#284234'},
+    '購買筆數（GA4）':{v:Number(g.purchases).toLocaleString(),delta:null,vs:chg(g.purchases,g.prev_purchases),color:'#A54A1A'},
+    '手機／電腦轉換率':{v:(g.mobile_cvr_pct??'—')+'%',delta:null,vs:`電腦 ${g.desktop_cvr_pct??'—'}%`,color:'#8D5531'}
+  });
+  const prev={};(g.prev_funnel||[]).forEach(s=>prev[s.event]=s);
+  F.style.display='';
+  $('tbl-wh-funnel').innerHTML='<thead><tr><th>步驟</th><th>人數</th><th>從上一步</th><th>上週</th><th>目標</th></tr></thead><tbody>'+
+    (g.funnel||[]).map(s=>{
+      const p=prev[s.event], t=WH_STEP_TARGET[s.event], cur=s.pct_of_previous_step;
+      const drop=p&&p.pct_of_previous_step&&cur!=null&&(cur-p.pct_of_previous_step)/p.pct_of_previous_step<=-0.1;
+      return `<tr><td class="td-s">${ORINGO.esc(s.step)}</td><td>${Number(s.users).toLocaleString()}</td><td style="color:${t&&cur<t?'#c0392b':'inherit'};font-weight:700">${cur==null?'—':cur+'%'}</td><td>${p&&p.pct_of_previous_step!=null?p.pct_of_previous_step+'%':'—'}${drop?' <span class="wh-tag red">掉超過一成</span>':''}</td><td>${t?t+'%':'—'}</td></tr>`;
+    }).join('')+'</tbody>';
+}
+// 廣告週報的待處理清單裡跟官網有關的；同一類的併成一件，避免三個名額被同一種問題占滿
+function whGroups_(actions){
+  const site=(actions||[]).filter(a=>!/^KOL/.test(a.title)&&(['ads_product','product_traffic','cvr','funnel_step','notset','utm','cro_late'].includes(a.kind)||/吃流量|整站轉換率|漏斗|落地頁|UTM|付費流量|資料先查/.test(a.title)));
+  const def={
+    data:{o:0,owner:'行銷'}, sold:{o:1,owner:'行銷',title:n=>`廣告還在導到已售完或下架的商品（${n} 個）`,do:'到廣告後台暫停，或改連到有現貨的同款。'},
+    funnel:{o:2,owner:'官網'}, eat:{o:3,owner:'行銷＋商品',title:n=>`缺貨、預購或庫存很薄的商品還在吃流量（${n} 個）`,do:'先確認主力尺碼有沒有貨；沒有就暫停導流或改導分類頁，預購款要在標題旁寫出貨時間。'},
+    other:{o:4,owner:'行銷／官網'}, pre:{o:5,owner:'行銷',title:n=>`廣告導到預購商品（${n} 個）`,do:'確認廣告文案有寫出貨時間。'}
+  };
+  const map=new Map();
+  site.forEach((a,i)=>{
+    let k=/資料先查/.test(a.title)?'data':a.kind==='ads_product'?(a.pri==='高'?'sold':'pre'):/吃流量/.test(a.title)?'eat':/整站轉換率|漏斗/.test(a.title)?'funnel':'other';
+    const key=(k==='other'||k==='data'||k==='funnel')?k+i:k;
+    if(!map.has(key)) map.set(key,{k,items:[],i});
+    map.get(key).items.push(a);
+  });
+  const rank=g=>g.items.some(a=>a.pri==='高')?0:g.items.some(a=>a.pri==='中')?1:2;
+  return [...map.values()].sort((a,b)=>rank(a)-rank(b)||def[a.k].o-def[b.k].o||a.i-b.i).map(g=>{
+    const f=def[g.k], a=g.items[0], multi=g.items.length>1&&f.title;
+    return {pri:a.pri,owner:f.owner,check:a.check,
+      title:multi?f.title(g.items.length):a.title,
+      why:multi?g.items.map(x=>x.title.replace(/^進行中的廣告連到(已售完|已下架或網址失效|預購)的商品 /,'').replace(/，還在吃流量$/,'')).join('、'):a.why,
+      do:multi?f.do:a.do};
+  });
+}
+function renderWhTodo_(d){
+  const card=document.getElementById('wh-todo-card'), box=document.getElementById('wh-todo'), E=ORINGO.esc;
+  card.style.display='';
+  const list=whGroups_(d.actions);
+  if(!list.length){box.innerHTML=`<div class="wh-todo-body">${d.actions&&d.actions.length?'這週沒有跟官網直接相關的待處理事項。':'這一週沒有留存待辦清單。'}</div>`;return;}
+  const one=(x,n)=>`<div class="wh-todo"><div class="wh-num">${n}</div><div class="wh-todo-body"><div class="wh-todo-title">${E(x.title)}</div>
+    <span class="wh-tag ${x.pri==='高'?'red':x.pri==='中'?'amber':''}">優先度 ${E(x.pri)}</span><span class="wh-tag">建議負責：${E(x.owner)}</span>
+    ${x.why?`<div>${E(x.why)}</div>`:''}${x.do?`<div><b>做法：</b>${E(x.do)}</div>`:''}${x.check?`<div>驗收：${E(x.check)}</div>`:''}</div></div>`;
+  box.innerHTML=list.slice(0,3).map((x,i)=>one(x,i+1)).join('')+
+    (list.length>3?`<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--rust)">其他 ${list.length-3} 件官網相關事項</summary>${list.slice(3).map((x,i)=>one(x,i+4)).join('')}</details>`:'')+
+    `<div class="wh-note">廣告素材、KOL、預算類的待辦在「廣告成效」分頁。</div>`;
+}
+const WH_STATUS={sold_out:['已售完','red'],not_found:['下架','red'],preorder:['預購','amber'],thin_stock:['庫存薄','amber']};
+function whName_(x){
+  const E=ORINGO.esc; let label=x.name||x.path;
+  if(!x.name){try{label=decodeURIComponent(x.path);}catch(e){}}
+  if(x.path==='/') label='首頁';
+  const st=WH_STATUS[x.status];
+  const link=x.path.charAt(0)==='/'?`<a href="https://www.oringoshoes.com${E(encodeURI(x.path))}" target="_blank" rel="noopener">${E(label)}</a>`:E(label);
+  return link+(st?` <span class="wh-tag ${st[1]}">${st[0]}${x.status==='thin_stock'&&x.stock>=0?' '+x.stock+' 雙':''}</span>`:'');
+}
+function whTable_(title,badge,head,rows,note,empty){
+  return `<div class="card wh-block"><div class="card-hdr"><span class="card-lbl">${title}</span><span class="card-badge">${badge}</span></div>
+    ${rows.length?`<div style="overflow-x:auto"><table class="ctbl"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<div class="wh-note">${empty}</div>`}
+    ${note?`<div class="wh-note">${note}</div>`:''}</div>`;
+}
+function renderWhPages_(p){
+  const box=document.getElementById('wh-pages');
+  if(!p){box.innerHTML=`<div class="card wh-block"><div class="card-hdr"><span class="card-lbl">頁面榜</span></div><div class="wh-note">這一週的頁面榜還沒有產生。每週一 11 點的自動排程會寫入最新一週。</div></div>`;return;}
+  const n=v=>Number(v).toLocaleString(), pct=v=>v==null?'—':v+'%';
+  const chg=x=>x.chg_pct==null?'<span class="wh-tag">上週沒有</span>':`<span style="color:${x.chg_pct>=0?'#1a7a4a':'#c0392b'}">${x.chg_pct>0?'+':''}${x.chg_pct}%</span>`;
+  const T=p.thresholds||{}, it=p.items;
+  const noItem='GA4 沒有回傳商品層級資料。';
+  const wasted=whTable_('有流量、沒成交','進站次數',['頁面','類型','進站','跳出率'],
+    p.wasted.map(x=>`<tr><td class="wh-name">${whName_(x)}</td><td>${x.type}</td><td>${n(x.sessions)}</td><td>${pct(x.bounce_pct)}</td></tr>`),
+    `進站 ${T.WASTED_SESSIONS||300} 次以上、從這頁進來的訪客 0 筆購買。`,'這週沒有符合條件的頁面。');
+  const sellers=whTable_('賣得好的商品','依營收',['商品','瀏覽','加購率','售出','營收'],
+    (it&&it.sellers||[]).map(x=>`<tr><td class="wh-name">${ORINGO.esc(x.name)}</td><td>${n(x.views)}</td><td>${pct(x.atc_pct)}</td><td>${n(x.bought)}</td><td>NT$${n(x.revenue)}</td></tr>`),
+    '',it&&it.has_data?'這週沒有售出紀錄。':noItem);
+  const cold=whTable_('很多人看、很少加購','先改商品頁',['商品','瀏覽','加購率','售出'],
+    (it&&it.cold||[]).map(x=>`<tr><td class="wh-name">${ORINGO.esc(x.name)}</td><td>${n(x.views)}</td><td>${pct(x.atc_pct)}</td><td>${n(x.bought)}</td></tr>`),
+    `瀏覽 ${T.COLD_VIEWS||300} 次以上、加購率低於 ${T.COLD_ATC_PCT||1.5}%。檢查主圖、價格與尺碼庫存、出貨時間說明。`,it&&it.has_data?'這週沒有符合條件的商品。':noItem);
+  const moves=whTable_('流量暴增與暴減','跟上週比',['頁面','上週','這週','變化'],
+    [...p.up,...p.down].map(x=>`<tr><td class="wh-name">${whName_(x)}</td><td>${n(x.prev_sessions)}</td><td>${n(x.sessions)}</td><td>${chg(x)}</td></tr>`),
+    `變動超過 ${T.MOVE_PCT||40}% 才列。`,'這週沒有大幅變動的頁面。');
+  const bad=T.BOUNCE_BAD||65;
+  const entry=whTable_('首頁、分類頁、活動頁','哪裡該換圖',['頁面','進站','變化','跳出率','購買'],
+    p.entry.map(x=>`<tr><td class="wh-name">${whName_(x)}${x.bounce_pct>=bad?' <span class="wh-tag red">建議檢查首屏</span>':''}</td><td>${n(x.sessions)}</td><td>${chg(x)}</td><td style="color:${x.bounce_pct>=bad?'#c0392b':'inherit'}">${pct(x.bounce_pct)}</td><td>${n(x.purchases)}</td></tr>`),
+    `跳出率 ${bad}% 以上代表多數人看完第一屏就走，優先檢查主視覺、文案與連結。這是用跳出率推估，還沒有各張 banner 的點擊數。`,'這週沒有資料。');
+  const when=p.point_in_time?`庫存狀態為 ${ORINGO.esc(p.built_at)} 當下讀到的。`:'歷史週不附庫存狀態。';
+  box.innerHTML=`<div class="sec-hdr"><div class="sec-title">頁面榜</div><div class="sec-date">GA4 進站頁與商品資料</div></div>`+
+    entry+`<div class="g-half wh-half">${wasted}${moves}</div><div class="g-half wh-half">${sellers}${cold}</div>`+
+    `<div class="wh-note" style="margin-bottom:1.5rem">${when}${p.errors&&p.errors.length?' 這次沒讀到：'+ORINGO.esc(p.errors.join('；')):''}</div>`;
+}
+
 const RENDERED={overview:false,ads:false,revenue:false,social:false,goals:false};
 function switchTab(tab,btn){
   document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
