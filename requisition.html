@@ -161,6 +161,15 @@ var Core = (function () {
   function isPower(inv) {
     return inv.kind === '台電' || /[台臺]灣電力/.test(String(inv.sellerName || '') + String(inv.vendor || '')) || POWER_VENDOR.hasOwnProperty(inv.sellerTaxId);
   }
+  /** 辨識結果的保險：台中分公司的台電憑證，賣方就是台中區營業處；有發票號碼就是統一發票 */
+  function fixPower(inv, address) {
+    if (/^[A-Z]{2}\d{8}$/.test(inv.invoiceNo || '')) { inv.docType = '統一發票'; if (money(inv.tax) > 0) inv.taxType = '應稅'; }
+    if (inv.buyerTaxId === '55170801' || /向上路|台中分公司|臺中分公司/.test(String(address || ''))) {
+      if (!POWER_VENDOR.hasOwnProperty(inv.sellerTaxId)) inv.sellerTaxId = '51868406';
+      inv.units = ['台中店']; inv.shares = {};
+    }
+    return inv;
+  }
   function rocCompact(iso) { return validDate(iso) ? (Number(iso.slice(0, 4)) - 1911) + iso.slice(5, 7) + iso.slice(8, 10) : ''; }
   function powerPeriod(p) { var a = rocCompact(p.start), b = rocCompact(p.end); return a && b ? a + '-' + b : ''; }
   /** 台電憑證的用途說明（自動帶，讓之後查得到） */
@@ -422,7 +431,7 @@ var Core = (function () {
 
   return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories, normUnits: normUnits, splitShares: splitShares, shareSum: shareSum,
            taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
-           checklist: checklist, parseVendors: parseVendors, isPower: isPower, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
+           checklist: checklist, parseVendors: parseVendors, isPower: isPower, fixPower: fixPower, powerPurpose: powerPurpose, POWER_VENDOR: POWER_VENDOR, rocYM: rocYM, money: money };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -599,7 +608,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (!inv.categoryKey && !inv.suggested) inv.suggested = '水電費';
       if (!inv.summary) inv.summary = '電費';
     }
-    var purposeField = field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 30 });
+    var purposeField = field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 100 });
     inv.purposeInput = purposeField.lastChild;
     var shot = el('div', { class: 'shot' }, [el('p', { text: inv.fileName || '手動新增' })]);
     if (inv.image && inv.image.mime !== 'application/pdf') {
@@ -709,7 +718,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         var img = new Image();
         img.onerror = function () { fail(new Error('這個圖片格式打不開，請改用 JPG 或 PNG')); };
         img.onload = function () {
-          var k = Math.min(1, 1800 / Math.max(img.width, img.height));
+          var k = Math.min(1, 2800 / Math.max(img.width, img.height));
           var cv = document.createElement('canvas');
           cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
           var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
@@ -738,9 +747,9 @@ if (typeof module !== 'undefined') module.exports = Core;
     inv.payDate = String(v.chargeDate || '');
     inv.payMethod = '電匯'; inv.payTo = 'vendor';
     inv.summary = '電費'; inv.suggested = '水電費';
+    Core.fixPower(inv, v.address);
     var known = Core.POWER_VENDOR[inv.sellerTaxId];
     if (!v.vendor && known) { inv.vendor = known; inv.vendorKnown = true; }
-    if (/向上路|台中分公司|臺中分公司/.test(String(v.address || ''))) { inv.units = ['台中店']; inv.shares = {}; }
     inv.purpose = inv.autoPurpose = Core.powerPurpose(inv);
   }
   var queue = Promise.resolve();
