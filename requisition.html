@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <script src="auth.js"></script>
+  <script src="staff-session.js"></script>
+  <meta charset="utf-8">
+  <title>林果請購小工具</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&family=Space+Mono&display=swap" rel="stylesheet">
+  <style>
+  :root{--green:#284234;--dark:#002721;--rust:#A54A1A;--sand:#E2CEB9;--sand-light:#F5EDE3;--surface:#fff;--text:#212121;--muted:#5f5f5f;--error:#D32F2F;--line:1px solid rgba(40,66,52,.18)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--sand-light);color:var(--text);font:400 15px/1.7 'Noto Sans TC',sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+  header{background:var(--surface);border-bottom:2px solid var(--green)}
+  .head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;padding-top:24px;padding-bottom:16px}
+  .brand{margin:0;font-size:12px;letter-spacing:.02em;color:var(--muted)}
+  h1{margin:0;font-size:32px;font-weight:600;line-height:1.2;color:var(--green)}
+  h2{margin:0 0 16px;font-size:20px;font-weight:500;color:var(--green)}
+  h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--green);overflow-wrap:anywhere}
+  nav{display:flex;gap:8px}
+  .tab,.btn{min-height:44px;padding:8px 16px;border-radius:4px;border:1px solid var(--green);background:transparent;color:var(--green);font:500 15px 'Noto Sans TC',sans-serif;cursor:pointer}
+  .tab.on,.btn.primary{background:var(--green);color:#fff}
+  .btn.primary:hover{background:var(--dark)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .block,.card{background:var(--surface);border-top:3px solid var(--green);border-radius:4px;padding:24px;margin:32px 0}
+  .card{margin:16px 0;display:grid;grid-template-columns:240px 1fr;gap:24px}
+  .shot img{width:100%;border:var(--line);border-radius:4px;display:block;cursor:zoom-in}
+  .shot img.big{position:fixed;inset:16px;width:calc(100% - 32px);height:calc(100% - 32px);object-fit:contain;background:var(--surface);z-index:5;cursor:zoom-out}
+  .shot p{margin:0 0 8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+  .grid .wide{grid-column:1/-1}
+  label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+  input,select{min-height:44px;width:100%;padding:8px 12px;border:var(--line);border-radius:4px;background:var(--surface);color:var(--text);font:400 15px 'Noto Sans TC',sans-serif}
+  input:focus,select:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+  .num{font-family:'Space Mono',monospace}
+  .hint{margin:8px 0;font-size:13px;color:var(--muted)}
+  .drop{align-items:center;text-align:center;border:1px dashed var(--green);border-radius:8px;padding:32px 16px;margin-bottom:12px;cursor:pointer;color:var(--muted)}
+  .drop strong{font-weight:600;color:var(--green);font-size:16px}
+  .drop.over{background:var(--sand-light)}
+  .drop input{position:absolute;opacity:0;width:1px;height:1px}
+  .msgs{margin:12px 0 0;padding:0;list-style:none;font-size:13px}
+  .msgs .e,.err{color:var(--error)}
+  .msgs .w{color:var(--rust)}
+  .msgs .ok{color:var(--green)}
+  .req{border-top:var(--line);padding:16px 0}
+  .tablewrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:var(--line);vertical-align:top}
+  td.r,th.r{text-align:right}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .pick{flex-direction:row;align-items:flex-start;gap:12px;color:var(--text)}
+  .pick input{width:20px;min-height:20px;margin-top:4px}
+  summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--green)}
+  .notice{background:var(--sand);padding:12px 16px;border-radius:4px;margin:16px 0 0}
+  a{color:var(--green)}
+  [hidden]{display:none!important}
+  @media (max-width:768px){.card{grid-template-columns:1fr}.block,.card{padding:16px}.shot img{max-height:240px;object-fit:contain}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="wrap head">
+      <div>
+        <p class="brand">ORINGO 林果良品</p>
+        <h1>請購小工具</h1>
+      </div>
+      <nav id="tabs" hidden>
+        <button type="button" data-tab="send" class="tab on">送發票</button>
+        <button type="button" data-tab="admin" class="tab">待上傳（管理者）</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="view-send">
+      <div class="block">
+        <h2>你是誰</h2>
+        <div class="grid">
+          <label>申請人姓名<input id="applicant" autocomplete="name" placeholder="例：王小明"></label>
+          <label>歸屬單位<select id="unit"></select></label>
+          <label>付款方式<select id="pay"></select></label>
+          <label>錢要付給誰<select id="payTo">
+            <option value="self">我先代墊，付還給我</option>
+            <option value="vendor">公司付給廠商</option>
+            <option value="card">公司信用卡（付第一銀行）</option>
+          </select></label>
+        </div>
+        <p class="hint">這裡是預設值，每一張發票都可以另外改。</p>
+      </div>
+
+      <div class="block">
+        <h2>上傳發票</h2>
+        <label class="drop" id="drop">
+          <input id="files" type="file" accept="image/jpeg,image/png,application/pdf,image/*" multiple>
+          <strong>點這裡選照片或 PDF，也可以直接拖進來</strong>
+          <span>一次可以選很多張；照片拍正、整張入鏡、字看得清楚。含身分證字號或銀行帳號的文件不要上傳。</span>
+        </label>
+        <button type="button" id="addBlank" class="btn ghost">沒有檔案，手動新增一張</button>
+      </div>
+
+      <div id="cards"></div>
+
+      <div class="block" id="previewBlock" hidden>
+        <h2>會產生的請購單</h2>
+        <div id="preview"></div>
+        <p id="blockers" class="err"></p>
+        <button type="button" id="submit" class="btn primary">送出歸檔，並下載 Excel</button>
+      </div>
+
+      <div class="block" id="done" hidden></div>
+    </section>
+
+    <section id="view-admin" hidden>
+      <div class="block">
+        <h2>待上傳的請購單</h2>
+        <div class="actions">
+          <button type="button" id="adminReload" class="btn ghost">重新整理</button>
+          <button type="button" id="adminDownload" class="btn primary">下載勾選的合併 Excel</button>
+          <button type="button" id="adminDone" class="btn ghost">勾選的標記為已上傳</button>
+          <button type="button" id="adminVoid" class="btn ghost">勾選的作廢</button>
+        </div>
+        <div id="adminList"></div>
+      </div>
+      <div class="block">
+        <h2>更新廠商名單</h2>
+        <p class="hint">ERP「廠商管理」→「資料匯出」的檔案選進來。只會讀取廠商編號和名稱兩欄，其他欄位不會送出。</p>
+        <input id="vendorFile" type="file" accept=".xls,.xlsx,.csv">
+        <p id="vendorMsg" class="hint"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script>
+/* 規則核心：科目選擇、檢查、分單、主旨、匯入檔。不碰畫面，可用 node 測試。 */
+var Core = (function () {
+  var COMPANY_TAX_ID = '53083937';
+  var UNITS = [
+    ['中山店', 'sales'], ['松菸店', 'sales'], ['台中店', 'sales'], ['東門店', 'sales'], ['南西店', 'sales'],
+    ['電商', 'sales'], ['B2B', 'sales'], ['行銷部', 'sales'], ['商品部', 'sales'],
+    ['管理部', 'admin'], ['總倉', 'admin'], ['財會部', 'admin']
+  ];
+  var CARD = '公司信用卡', CARD_VENDOR = '第一商業銀行股份有限公司';
+  var PAY_METHODS = ['代墊款', CARD, '電匯', '月結', '現金', '支票'];
+  var HEADER = ['請購主旨', '請購日期', '到貨日期', '採購類型', '庫點', '條碼/自編號碼', '品名', '單價', '數量', '報價', '廠商', '用途', '商品備註', '採購備註', '請購備註', '外幣購買', '外幣', '序號陣列', '統一廠商'];
+
+  /** 付款方式與付款對象要一致：公司信用卡一律付給發卡銀行 */
+  function syncPayTo(method, payTo) {
+    if (method === CARD) return 'card';
+    return payTo === 'card' ? (method === '代墊款' ? 'self' : 'vendor') : payTo;
+  }
+
+  function unitCol(unit) { var u = UNITS.filter(function (x) { return x[0] === unit; })[0]; return u ? u[1] : ''; }
+
+  function pickCode(cat, unit) {
+    if (!cat) return null;
+    var col = unitCol(unit);
+    if (!col) return null;
+    if (cat[col]) return cat[col];
+    return cat.audience === 'daily' ? null : (cat.sales || cat.admin);
+  }
+
+  function visibleCategories(cats, unit) {
+    return cats.filter(function (c) {
+      if (!pickCode(c, unit)) return false;
+      if (unit === '財會部') return true;
+      if (c.audience === 'daily') return true;
+      if (c.audience === 'fin') return false;
+      if (unit === '行銷部') return c.group === '行銷部';
+      if (unit === '商品部') return c.group.indexOf('商品部') === 0;
+      if (unit === '管理部' || unit === '總倉') return c.group === '總公司';
+      return false;
+    });
+  }
+
+  function taxIdValid(s) {
+    if (!/^\d{8}$/.test(s)) return false;
+    var w = [1, 2, 1, 2, 1, 2, 4, 1], sum = 0;
+    for (var i = 0; i < 8; i++) { var p = Number(s[i]) * w[i]; sum += Math.floor(p / 10) + (p % 10); }
+    return sum % 5 === 0 || (s[6] === '7' && (sum + 1) % 5 === 0);
+  }
+
+  function validDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return false;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+  function rocYM(iso) { return (Number(iso.slice(0, 4)) - 1911) + iso.slice(5, 7); }
+  function rocDate(iso) { return (Number(iso.slice(0, 4)) - 1911) + '/' + iso.slice(5, 7) + '/' + iso.slice(8, 10); }
+  function clean(s) { return String(s || '').replace(/[\r\n\t_｜]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function money(v) { return Number(String(v === undefined || v === null ? '' : v).replace(/,/g, '')) || 0; }
+
+  /** inv: 一張發票（畫面上的資料）。ctx: {applicant, cats, today, all} */
+  function validate(inv, ctx) {
+    var errors = [], warnings = [];
+    var cat = ctx.cats.filter(function (c) { return c.key === inv.categoryKey; })[0];
+    var total = money(inv.total), untaxed = money(inv.untaxed), tax = money(inv.tax);
+    var isInvoice = inv.docType === '統一發票';
+    if (!clean(ctx.applicant)) errors.push('請先填申請人姓名');
+    if (!unitCol(inv.unit)) errors.push('請選歸屬單位');
+    if (!cat || !pickCode(cat, inv.unit)) errors.push('請選費用類別');
+    if (!validDate(inv.date)) errors.push('發票日期不正確');
+    else if (inv.date > ctx.today) errors.push('發票日期在今天之後');
+    if (!(total > 0)) errors.push('總計金額要大於 0');
+    if (clean(inv.purpose).length < 2) errors.push('請寫用途說明（讓之後的人找得到）');
+    if (PAY_METHODS.indexOf(inv.payMethod) < 0) errors.push('請選付款方式');
+    if (isInvoice && !/^[A-Z]{2}\d{8}$/.test(inv.invoiceNo || '')) errors.push('發票號碼應為 2 碼英文＋8 碼數字');
+    if (inv.invoiceNo && ctx.all.filter(function (o) { return o.invoiceNo === inv.invoiceNo; }).length > 1) errors.push('這批裡有相同發票號碼');
+    if (inv.duplicate) errors.push('這張發票已由 ' + inv.duplicate.applicant + ' 送過（' + inv.duplicate.id + '）');
+    if (cat && /未滿12萬/.test(cat.name) && total >= 120000) errors.push('單筆 12 萬以上要走設備款攤提，請找財會');
+    if (inv.payTo === 'vendor' && !clean(inv.vendor)) errors.push('請填廠商名稱');
+    if (inv.payMethod === CARD && !clean(inv.vendor || inv.sellerName)) errors.push('請填刷卡的商家');
+    if (inv.payMethod === CARD && !isInvoice) warnings.push('金額請填信用卡帳單上的台幣金額');
+    if (isInvoice && inv.buyerTaxId !== COMPANY_TAX_ID) warnings.push('買受人統編不是公司統編，請確認');
+    if (isInvoice && !taxIdValid(inv.sellerTaxId || '')) warnings.push('賣方統編檢查不通過，請對照發票');
+    if ((untaxed || tax) && Math.abs(untaxed + tax - total) > 1) warnings.push('銷售額＋營業稅與總計不符');
+    if (isInvoice && inv.taxType === '應稅' && untaxed && Math.abs(Math.round(untaxed * 0.05) - tax) > 1) warnings.push('營業稅不是銷售額的 5%');
+    if (inv.taxType === '免稅' || inv.taxType === '零稅率' || !isInvoice) warnings.push('非應稅發票：匯入後請在 ERP 確認稅別');
+    if (inv.payTo === 'vendor' && inv.vendorKnown === false) warnings.push('廠商名單找不到這個名稱，匯入前請管理者確認');
+    (inv.unsure || []).length && warnings.push('辨識不確定：' + inv.unsure.join('、'));
+    return { errors: errors, warnings: warnings };
+  }
+
+  function uniq(list) { return list.filter(function (v, i) { return v && list.indexOf(v) === i; }); }
+  function short(list, n) { var u = uniq(list); return u.slice(0, n).join('、') + (u.length > n ? '等' + u.length + '項' : ''); }
+  function shortCat(name) { return name.replace(/（.*?）/g, '').split('・')[0].replace('廣告：', '廣告'); }
+
+  function subjectFor(q) {
+    var months = uniq(q.lines.map(function (l) { return rocYM(l.date); })).sort();
+    var ym = months.length > 1 ? months[0] + '-' + months[months.length - 1] : months[0];
+    var cats = short(q.lines.map(function (l) { return shortCat(l.categoryName); }), 2);
+    var purpose = short(q.lines.map(function (l) { return clean(l.purpose); }), 2);
+    if (q.payTo === 'card') {
+      var chargeYM = months[months.length - 1], filedYM = q.filed ? rocYM(q.filed) : chargeYM;
+      var label = (chargeYM < filedYM ? '補' : '') + Number(chargeYM.slice(-2)) + '月份信用卡刷卡';
+      return [filedYM, label, q.unit, q.vendorLabel, purpose, q.applicant].map(clean).filter(Boolean).join('_');
+    }
+    var parts = q.payTo === 'self'
+      ? [ym, q.unit, '代墊款', cats, purpose, q.applicant]
+      : [ym, q.unit, cats, q.vendorLabel, purpose, q.applicant];
+    return parts.map(clean).filter(Boolean).join('_');
+  }
+
+  /** 分單規則：代墊同事＝同申請人＋單位＋付款方式合一張；付給廠商＝再依廠商＋用途分開 */
+  function group(invoices, applicant, cats, today) {
+    var map = {}, order = [];
+    invoices.forEach(function (inv) {
+      var cat = cats.filter(function (c) { return c.key === inv.categoryKey; })[0];
+      var code = pickCode(cat, inv.unit);
+      var card = inv.payMethod === CARD, self = !card && inv.payTo === 'self';
+      var payTo = card ? 'card' : inv.payTo;
+      var merchant = card ? clean(inv.vendor || inv.sellerName) : '';
+      var vendor = card ? CARD_VENDOR : self ? clean(applicant) : clean(inv.vendor);
+      var key = [inv.unit, inv.payMethod, payTo, card ? inv.date.slice(0, 7) : inv.payDate || '']
+        .concat(self ? [] : [card ? merchant : vendor, clean(inv.purpose)]).join('|');
+      if (!map[key]) {
+        map[key] = { applicant: clean(applicant), unit: inv.unit, payMethod: inv.payMethod, payTo: payTo, payDate: card ? '' : inv.payDate || '', filed: today || '', vendorLabel: card ? merchant : self ? '' : vendor, lines: [] };
+        order.push(key);
+      }
+      map[key].lines.push({
+        invoiceNo: inv.invoiceNo || '', date: inv.date, sellerTaxId: inv.sellerTaxId || '', sellerName: inv.sellerName || '', vendor: vendor,
+        summary: clean(inv.summary), untaxed: money(inv.untaxed), tax: money(inv.tax), total: money(inv.total), taxType: inv.taxType,
+        categoryName: cat.name, code: code.code, barcode: code.barcode, itemName: code.name, purpose: clean(inv.purpose), image: inv.image || null
+      });
+    });
+    return order.map(function (k) { var q = map[k]; q.subject = subjectFor(q); return q; });
+  }
+
+  function serial(iso) { var p = iso.split('-'); return (Date.UTC(+p[0], +p[1] - 1, +p[2]) - Date.UTC(1899, 11, 30)) / 86400000; }
+
+  /** 每張請購單第一列帶表頭欄位，其餘列留白（與 ERP 範例相同） */
+  function importRows(reqs, today) {
+    var rows = [];
+    reqs.forEach(function (q) {
+      q.lines.forEach(function (l, i) {
+        var first = i === 0;
+        var nos = uniq(q.lines.map(function (x) { return x.invoiceNo; }));
+        // 公司信用卡：到貨日期填刷卡日（沿用 ERP 現有寫法）
+        var arrive = q.payTo === 'card' ? q.lines.map(function (x) { return x.date; }).sort().pop() : today;
+        rows.push([
+          first ? q.subject : '', first ? { date: today } : '', first ? { date: arrive } : '', first ? '費用' : '', '',
+          { text: l.barcode }, l.itemName, l.total, 1, '含稅', l.vendor, l.categoryName,
+          [l.invoiceNo && '發票' + l.invoiceNo, rocDate(l.date), l.summary || l.purpose].filter(Boolean).join(' '),
+          first ? [nos.length ? '發票:' + nos.join(',') : '', '付款:' + q.payMethod + (q.payDate ? ' ' + q.payDate : ''), '申請:' + q.applicant].filter(Boolean).join('／') : '',
+          first && q.id ? '送件編號:' + q.id : '', '', '', '', ''
+        ]);
+      });
+    });
+    return rows;
+  }
+
+  /** 產生 ERP 可匯入的 .xls；只寫有資料的列（多一個空白列，ERP 會整檔退回） */
+  function makeXls(XLSX, reqs, today) {
+    var aoa = [['請購單匯入', '', '紅字必填'], HEADER].concat(importRows(reqs, today));
+    var ws = {};
+    aoa.forEach(function (row, r) {
+      row.forEach(function (v, c) {
+        if (v === '' || v === null || v === undefined) return;
+        var cell;
+        if (typeof v === 'number') cell = { t: 'n', v: v };
+        else if (v.date) cell = { t: 'n', v: serial(v.date), z: 'yyyy/m/d' };
+        else if (v.text !== undefined) cell = { t: 's', v: v.text, z: '@' };
+        else cell = { t: 's', v: String(v) };
+        ws[XLSX.utils.encode_cell({ r: r, c: c })] = cell;
+      });
+    });
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: HEADER.length - 1 } });
+    ws['!cols'] = HEADER.map(function (h, i) { return { wch: [40, 12, 12, 9, 8, 17, 24, 10, 6, 6, 14, 18, 30, 40, 28][i] || 10 }; });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    return XLSX.write(wb, { bookType: 'biff8', type: 'array' });
+  }
+
+  /** ERP 匯入帶不進去、要手動補的項目 */
+  function checklist(q) {
+    return {
+      header: '付款方式：' + q.payMethod + (q.payTo === 'card' ? '（廠商 ' + CARD_VENDOR + '；ERP 請款付款方式依財會規定選）' : '') + (q.payDate ? '　付款協定：' + q.payDate : '') + '　每列部門：' + q.unit,
+      invoices: q.lines.map(function (l) {
+        return { no: l.invoiceNo || '（無號碼）', date: l.date, seller: l.sellerTaxId, untaxed: l.untaxed, tax: l.tax, total: l.total, code: l.code, url: l.url || '' };
+      })
+    };
+  }
+
+  /** 從 ERP 廠商匯出檔（二維陣列）只取廠商編號與名稱 */
+  function parseVendors(aoa) {
+    var h = -1;
+    for (var i = 0; i < Math.min(aoa.length, 10); i++) if (aoa[i].some(function (x) { return String(x).indexOf('廠商編號') >= 0; })) { h = i; break; }
+    if (h < 0) throw new Error('找不到「廠商編號」欄');
+    var head = aoa[h].map(String);
+    function find(re) { for (var j = 0; j < head.length; j++) if (re.test(head[j])) return j; return -1; }
+    var cNo = find(/廠商編號/), cName = find(/簡稱/);
+    if (cName < 0) cName = find(/公司名稱|廠商名稱/);
+    if (cName < 0) throw new Error('找不到廠商簡稱或公司名稱欄');
+    return aoa.slice(h + 1).map(function (r) {
+      var no = String(r[cNo] || '').trim(), m = /^[A-Z]?(\d{8})$/.exec(no);
+      return { no: no, taxId: m ? m[1] : '', name: String(r[cName] || '').trim() };
+    }).filter(function (v) { return v.name; });
+  }
+
+  return { UNITS: UNITS, PAY_METHODS: PAY_METHODS, CARD: CARD, CARD_VENDOR: CARD_VENDOR, syncPayTo: syncPayTo, HEADER: HEADER, unitCol: unitCol, pickCode: pickCode, visibleCategories: visibleCategories,
+           taxIdValid: taxIdValid, validate: validate, group: group, subjectFor: subjectFor, importRows: importRows, makeXls: makeXls,
+           checklist: checklist, parseVendors: parseVendors, rocYM: rocYM, money: money };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+</script>
+  <script>window.REQ_GAS_URL = 'https://script.google.com/macros/s/AKfycbw1PQURtMnsTwVFxoJVoFkwAwSKMksrCUEzmWVPUBCbvU_2V0-zCtncEM8Hg_iiFVMcsw/exec';</script>
+  <script>
+(function () {
+  var boot = null, invoices = [], seq = 0, adminRows = [], busy = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* 後端：Apps Script 網頁應用程式（任何人可連，但沒有通行證什麼都拿不到）。
+   * 通行證由 staff-session.js 用儀表板登入的 Google ID token 換來，8 小時有效；後台說憑證無效就重換一次。 */
+  var GAS_URL = window.REQ_GAS_URL, TOKEN = '';
+  function post(action, args) {
+    return fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: action, args: args, staffToken: TOKEN }) })
+      .then(function (r) { return r.json(); }, function () { throw new Error('連不上後台，請檢查網路'); });
+  }
+  function unwrap(d) {
+    if (d && d.ok) return d.result;
+    var e = new Error((d && d.error) || '後台沒有回應'); e.authError = !!(d && d.authError); throw e;
+  }
+  function call(name) {
+    var args = [].slice.call(arguments, 1);
+    return post(name, args).then(function (d) {
+      if (d && d.authError && window.OringoStaffSession) {
+        return window.OringoStaffSession.refresh().then(function (ok) { return ok ? post(name, args).then(unwrap) : unwrap(d); });
+      }
+      return unwrap(d);
+    });
+  }
+  /* 一律用 textContent / value 放資料，不組 HTML 字串 */
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] !== undefined) n.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function option(value, text) { return el('option', { value: value, text: text }); }
+  function fill(select, list, value) {
+    select.textContent = '';
+    list.forEach(function (x) { select.appendChild(option(x, x)); });
+    if (value) select.value = value;
+  }
+  function notice(msg) { $('notice').textContent = msg || ''; $('notice').hidden = !msg; }
+  function errText(e) { return String((e && e.message) || e).replace(/^Error:\s*/, ''); }
+  function today() { var d = new Date(); return [d.getFullYear(), ('0' + (d.getMonth() + 1)).slice(-2), ('0' + d.getDate()).slice(-2)].join('-'); }
+  function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } }
+
+  function blank(extra) {
+    var inv = { id: ++seq, docType: '統一發票', invoiceNo: '', date: today(), buyerTaxId: '53083937', sellerTaxId: '', sellerName: '', vendor: '', vendorKnown: null,
+      summary: '', untaxed: '', tax: '', total: '', taxType: '應稅', unit: $('unit').value, categoryKey: '', suggested: '', purpose: '',
+      payMethod: $('pay').value, payTo: $('payTo').value, payDate: '', unsure: [], duplicate: null, image: null, fileName: '', state: '' };
+    Object.keys(extra || {}).forEach(function (k) { inv[k] = extra[k]; });
+    return inv;
+  }
+
+  /* ---------- 發票卡片 ---------- */
+  function field(inv, key, label, attrs, after) {
+    var i = el('input', attrs || {});
+    i.value = inv[key] === 0 ? '0' : (inv[key] || '');
+    i.addEventListener('input', function () { inv[key] = key === 'invoiceNo' ? i.value.replace(/[\s-]/g, '').toUpperCase() : i.value.trim(); refresh(); });
+    if (after) i.addEventListener('change', function () { after(i); });
+    return el('label', { class: attrs && attrs.wide ? 'wide' : false }, [document.createTextNode(label), i]);
+  }
+  function choice(inv, key, label, pairs, after) {
+    var s = el('select', {});
+    pairs.forEach(function (p) { s.appendChild(option(p[0], p[1])); });
+    s.value = inv[key];
+    s.addEventListener('change', function () { inv[key] = s.value; if (after) after(); refresh(); });
+    return el('label', {}, [document.createTextNode(label), s]);
+  }
+  function categorySelect(inv) {
+    var s = el('select', {}), groups = {};
+    s.appendChild(option('', '請選擇'));
+    var list = Core.visibleCategories(boot.categories, inv.unit);
+    if (!list.some(function (c) { return c.key === inv.categoryKey; })) inv.categoryKey = '';
+    if (!inv.categoryKey && inv.suggested) {
+      var hit = list.filter(function (c) { return c.name === inv.suggested; })[0];
+      if (hit) inv.categoryKey = hit.key;
+    }
+    list.forEach(function (c) {
+      if (!groups[c.group]) { groups[c.group] = el('optgroup', { label: c.group }); s.appendChild(groups[c.group]); }
+      groups[c.group].appendChild(option(c.key, c.name));
+    });
+    s.value = inv.categoryKey;
+    var tip = el('span', { class: 'hint' });
+    function showTip() {
+      var c = boot.categories.filter(function (x) { return x.key === inv.categoryKey; })[0];
+      tip.textContent = c ? '包含：' + c.examples : '不確定就看發票買了什麼，選最接近的';
+    }
+    s.addEventListener('change', function () { inv.categoryKey = s.value; showTip(); refresh(); });
+    showTip();
+    return el('label', { class: 'wide' }, [document.createTextNode('這筆花費是什麼'), s, tip]);
+  }
+  var PAY_TO = [['self', '我先代墊，付還給我'], ['vendor', '公司付給廠商'], ['card', '公司信用卡（付第一銀行）']];
+  /* 改了付款對象，付款方式跟著對齊 */
+  function methodFor(payTo, method) {
+    if (payTo === 'card') return Core.CARD;
+    return method === Core.CARD ? (payTo === 'self' ? '代墊款' : '電匯') : method;
+  }
+  function checkVendor(inv) {
+    if (inv.payTo === 'card') { inv.vendorKnown = null; return refresh(); }
+    var name = inv.payTo === 'self' ? $('applicant').value.trim() : inv.vendor;
+    if (!name) { inv.vendorKnown = null; return refresh(); }
+    call('lookupVendor', { name: name }).then(function (r) { inv.vendorKnown = !!r.name; refresh(); }, function () {});
+  }
+  function buildCard(inv) {
+    var shot = el('div', { class: 'shot' }, [el('p', { text: inv.fileName || '手動新增' })]);
+    if (inv.image && inv.image.mime !== 'application/pdf') {
+      var img = el('img', { alt: '發票影像', src: 'data:' + inv.image.mime + ';base64,' + inv.image.data });
+      img.addEventListener('click', function () { img.classList.toggle('big'); });
+      shot.appendChild(img);
+    } else if (inv.image) shot.appendChild(el('p', { text: 'PDF 檔，已附上' }));
+    shot.appendChild(el('button', { type: 'button', class: 'btn ghost', text: '移除這張', onclick: function () {
+      invoices = invoices.filter(function (x) { return x !== inv; }); inv.node.remove(); refresh();
+    } }));
+    var grid = el('div', { class: 'grid' }, [
+      categorySelect(inv),
+      field(inv, 'purpose', '用途說明（買了什麼、給哪裡用）', { wide: true, placeholder: '例：台中店監視器記憶卡', maxlength: 30 }),
+      choice(inv, 'unit', '歸屬單位', Core.UNITS.map(function (u) { return [u[0], u[0]]; }), function () { rebuild(inv); }),
+      choice(inv, 'docType', '憑證種類', ['統一發票', '收據', '帳單', '其他'].map(function (x) { return [x, x]; })),
+      field(inv, 'invoiceNo', '發票號碼', { class: 'num', placeholder: 'AB12345678', maxlength: 12 }, function () {
+        inv.duplicate = null;
+        if (inv.invoiceNo) call('checkDuplicates', [inv.invoiceNo]).then(function (d) { inv.duplicate = d[inv.invoiceNo] || null; refresh(); }, function () {});
+      }),
+      field(inv, 'date', '發票日期', { type: 'date' }),
+      field(inv, 'untaxed', '銷售額（未稅）', { class: 'num', inputmode: 'decimal' }),
+      field(inv, 'tax', '營業稅', { class: 'num', inputmode: 'decimal' }),
+      field(inv, 'total', '總計', { class: 'num', inputmode: 'decimal' }),
+      choice(inv, 'taxType', '稅別', ['應稅', '零稅率', '免稅', '不明'].map(function (x) { return [x, x]; })),
+      field(inv, 'buyerTaxId', '買受人統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }),
+      field(inv, 'sellerTaxId', '賣方統編', { class: 'num', inputmode: 'numeric', maxlength: 8 }, function () {
+        call('lookupVendor', { taxId: inv.sellerTaxId }).then(function (r) { if (r.name) { inv.vendor = r.name; inv.vendorKnown = true; rebuild(inv); } }, function () {});
+      }),
+      field(inv, 'vendor', inv.payTo === 'card' ? '刷卡的商家（匯款廠商自動帶第一銀行）' : '廠商名稱（ERP 裡的寫法）', {}, function () { checkVendor(inv); }),
+      field(inv, 'summary', '發票上的品名', {}),
+      choice(inv, 'payMethod', '付款方式', Core.PAY_METHODS.map(function (x) { return [x, x]; }), function () { inv.payTo = Core.syncPayTo(inv.payMethod, inv.payTo); rebuild(inv); checkVendor(inv); }),
+      choice(inv, 'payTo', '錢要付給誰', PAY_TO, function () { inv.payMethod = methodFor(inv.payTo, inv.payMethod); rebuild(inv); checkVendor(inv); }),
+      inv.payTo === 'card' ? null : field(inv, 'payDate', '付款日（知道再填）', { type: 'date' })
+    ]);
+    inv.msgs = el('ul', { class: 'msgs' });
+    var right = el('div', {}, [inv.state ? el('p', { class: 'hint', text: inv.state }) : null, grid, inv.msgs]);
+    return el('article', { class: 'card' }, [shot, right]);
+  }
+  function rebuild(inv) {
+    var old = inv.node; inv.node = buildCard(inv);
+    if (old && old.parentNode) old.parentNode.replaceChild(inv.node, old); else $('cards').appendChild(inv.node);
+    refresh();
+  }
+
+  /* ---------- 檢查與預覽 ---------- */
+  function refresh() {
+    var blocked = 0;
+    invoices.forEach(function (inv) {
+      var r = Core.validate(inv, { applicant: $('applicant').value, cats: boot.categories, today: today(), all: invoices });
+      inv.ok = !r.errors.length;
+      if (!inv.ok) blocked++;
+      if (!inv.msgs) return;
+      inv.msgs.textContent = '';
+      r.errors.forEach(function (t) { inv.msgs.appendChild(el('li', { class: 'e', text: '要修正：' + t })); });
+      r.warnings.forEach(function (t) { inv.msgs.appendChild(el('li', { class: 'w', text: '請確認：' + t })); });
+      if (inv.ok && !r.warnings.length) inv.msgs.appendChild(el('li', { class: 'ok', text: '這張可以送出' }));
+    });
+    $('previewBlock').hidden = !invoices.length;
+    var box = $('preview'); box.textContent = '';
+    var good = invoices.filter(function (i) { return i.ok; });
+    Core.group(good, $('applicant').value, boot.categories, today()).forEach(function (q) { box.appendChild(reqView(q)); });
+    var waiting = invoices.filter(function (i) { return i.loading; }).length;
+    $('blockers').textContent = waiting ? '還有 ' + waiting + ' 張辨識中' : blocked ? '還有 ' + blocked + ' 張要修正，全部通過才能送出' : '';
+    $('submit').disabled = busy || waiting > 0 || blocked > 0 || !invoices.length;
+  }
+  function table(head, rows) {
+    return el('div', { class: 'tablewrap' }, [el('table', {}, [
+      el('thead', {}, [el('tr', {}, head.map(function (h) { return el('th', { text: h }); }))]),
+      el('tbody', {}, rows.map(function (r) { return el('tr', {}, r.map(function (c) { return typeof c === 'object' ? el('td', {}, [c]) : el('td', { text: String(c) }); })); }))
+    ])]);
+  }
+  function reqView(q) {
+    var total = q.lines.reduce(function (s, l) { return s + l.total; }, 0);
+    return el('div', { class: 'req' }, [
+      el('h3', { text: q.subject }),
+      el('p', { class: 'hint', text: q.lines.length + ' 張，合計 ' + fmt(total) + ' 元' }),
+      table(['發票', '費用類別', '科目代碼', '廠商', '金額'], q.lines.map(function (l) { return [l.invoiceNo || '（無號碼）', l.categoryName, l.code, l.vendor, fmt(l.total)]; }))
+    ]);
+  }
+  function checklistView(q) {
+    var c = Core.checklist(q);
+    return el('details', {}, [
+      el('summary', { text: 'ERP 匯入後要手動補的資料' }),
+      el('p', { text: c.header }),
+      table(['發票號碼', '日期', '賣方統編', '銷售額', '營業稅', '總計', '科目', '影像'], c.invoices.map(function (i) {
+        return [i.no, i.date, i.seller, fmt(i.untaxed), fmt(i.tax), fmt(i.total), i.code, i.url ? el('a', { href: i.url, target: '_blank', rel: 'noopener', text: '開啟' }) : '—'];
+      }))
+    ]);
+  }
+  function download(reqs, label) {
+    var data = Core.makeXls(XLSX, reqs, today());
+    var url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.ms-excel' }));
+    var a = el('a', { href: url, download: '請購匯入_' + label + '_' + today().replace(/-/g, '') + '.xls' });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  /* ---------- 上傳與辨識 ---------- */
+  function readFile(file) {
+    return new Promise(function (ok, fail) {
+      var fr = new FileReader();
+      fr.onerror = function () { fail(new Error('讀不到檔案')); };
+      fr.onload = function () {
+        var url = fr.result;
+        if (file.type === 'application/pdf') return ok({ mime: file.type, data: url.split(',')[1] });
+        var img = new Image();
+        img.onerror = function () { fail(new Error('這個圖片格式打不開，請改用 JPG 或 PNG')); };
+        img.onload = function () {
+          var k = Math.min(1, 1800 / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+          var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+          ok({ mime: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.85).split(',')[1] });
+        };
+        img.src = url;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function apply(inv, v) {
+    ['docType', 'invoiceNo', 'date', 'buyerTaxId', 'sellerTaxId', 'sellerName', 'summary', 'taxType'].forEach(function (k) { if (v[k]) inv[k] = String(v[k]); });
+    ['untaxed', 'tax', 'total'].forEach(function (k) { inv[k] = v[k] || v[k] === 0 ? String(v[k]) : ''; });
+    if (!v.buyerTaxId) inv.buyerTaxId = '';
+    if (!v.date) inv.date = '';
+    inv.vendor = v.vendor || v.sellerName || '';
+    inv.vendorKnown = v.vendor ? true : false;
+    inv.suggested = v.category || ''; inv.categoryKey = '';
+    inv.unsure = v.unsure || []; inv.duplicate = v.duplicate || null;
+  }
+  var queue = Promise.resolve();
+  function addFiles(list) {
+    $('done').hidden = true;
+    [].slice.call(list).forEach(function (file) {
+      var inv = blank({ fileName: file.name, state: boot.aiReady ? '辨識中…' : '尚未開啟自動辨識，請照發票填寫', loading: true, date: '' });
+      invoices.push(inv); rebuild(inv);
+      queue = queue.then(function () {
+        return readFile(file).then(function (image) {
+          inv.image = image;
+          if (!boot.aiReady) return null;
+          return call('recognizeInvoice', image);
+        }).then(function (found) {
+          inv.loading = false;
+          if (invoices.indexOf(inv) < 0) return;
+          if (!found) return rebuild(inv);
+          if (!found.length) { inv.state = '沒有辨識出發票，請手動填寫'; return rebuild(inv); }
+          inv.state = '已自動辨識，請對照照片確認';
+          apply(inv, found[0]); rebuild(inv);
+          if (inv.payTo === 'self') checkVendor(inv);
+          found.slice(1).forEach(function (v) {
+            var more = blank({ fileName: file.name, image: inv.image, state: '同一個檔案裡的另一張' });
+            apply(more, v); invoices.push(more); rebuild(more);
+          });
+        }).catch(function (e) { inv.loading = false; inv.state = errText(e); if (invoices.indexOf(inv) >= 0) rebuild(inv); });
+      });
+    });
+  }
+
+  function submit() {
+    var applicant = $('applicant').value.trim();
+    var reqs = Core.group(invoices, applicant, boot.categories, today());
+    busy = true; refresh(); $('submit').textContent = '歸檔中，請不要關閉頁面…'; notice('');
+    call('submitBatch', { requisitions: reqs }).then(function (r) {
+      var done = $('done'); done.textContent = ''; done.hidden = false;
+      done.appendChild(el('h2', { text: '已送出 ' + r.requisitions.length + ' 張請購單' }));
+      done.appendChild(el('p', { text: '送件編號 ' + r.batch + '。管理者在「待上傳」看得到，Excel 也可以在這裡再下載。' }));
+      done.appendChild(el('button', { type: 'button', class: 'btn primary', text: '下載 Excel', onclick: function () { download(r.requisitions, applicant); } }));
+      r.requisitions.forEach(function (q) { done.appendChild(el('div', { class: 'req' }, [el('h3', { text: q.subject }), checklistView(q)])); });
+      invoices = []; $('cards').textContent = '';
+      download(r.requisitions, applicant);
+      done.scrollIntoView({ behavior: 'smooth' });
+    }).catch(function (e) { notice(errText(e)); window.scrollTo(0, 0); })
+      .then(function () { busy = false; $('submit').textContent = '送出歸檔，並下載 Excel'; refresh(); });
+  }
+
+  /* ---------- 管理者 ---------- */
+  function loadAdmin() {
+    $('adminList').textContent = '讀取中…';
+    call('adminList').then(function (list) {
+      adminRows = list; var box = $('adminList'); box.textContent = '';
+      if (!list.length) box.appendChild(el('p', { text: '目前沒有待上傳的請購單。' }));
+      list.forEach(function (row) {
+        row.box = el('input', { type: 'checkbox' });
+        box.appendChild(el('div', { class: 'req' }, [
+          el('label', { class: 'pick' }, [row.box, el('span', {}, [el('h3', { text: row.subject }), el('span', { class: 'hint', text: row.when + '　' + row.applicant + '　' + row.count + ' 張　' + fmt(row.total) + ' 元' })])]),
+          checklistView(row.data)
+        ]));
+      });
+    }).catch(function (e) { $('adminList').textContent = errText(e); });
+  }
+  function picked() { return adminRows.filter(function (r) { return r.box && r.box.checked; }); }
+  function mark(status, question) {
+    var p = picked();
+    if (!p.length) return notice('請先勾選請購單');
+    if (!confirm(question.replace('N', p.length))) return;
+    call('adminMark', p.map(function (r) { return r.id; }), status).then(function () { notice(''); loadAdmin(); }, function (e) { notice(errText(e)); });
+  }
+  function importVendors(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' });
+        var list = Core.parseVendors(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
+        if (!confirm('讀到 ' + list.length + ' 家廠商，要取代目前的名單嗎？')) return;
+        call('adminSaveVendors', list).then(function (r) { $('vendorMsg').textContent = '已更新 ' + r.count + ' 家'; }, function (e) { $('vendorMsg').textContent = errText(e); });
+      } catch (e) { $('vendorMsg').textContent = errText(e); }
+    };
+    fr.readAsArrayBuffer(file);
+  }
+
+  /* ---------- 啟動 ---------- */
+  function init() {
+  call('getBootstrap').then(function (b) {
+    boot = b;
+    fill($('unit'), Core.UNITS.map(function (u) { return u[0]; }), store('req_unit') || '管理部');
+    fill($('pay'), Core.PAY_METHODS, '代墊款');
+    $('applicant').value = store('req_name');
+    $('applicant').addEventListener('input', function () { store('req_name', this.value.trim()); refresh(); });
+    $('applicant').addEventListener('change', function () { invoices.forEach(function (i) { if (i.payTo === 'self') checkVendor(i); }); });
+    $('unit').addEventListener('change', function () { store('req_unit', this.value); });
+    $('pay').addEventListener('change', function () { $('payTo').value = this.value === Core.CARD ? 'card' : this.value === '代墊款' ? 'self' : 'vendor'; });
+    $('payTo').addEventListener('change', function () { $('pay').value = methodFor(this.value, $('pay').value); });
+    if (!b.ready) notice('小工具還沒完成初次設定，暫時不能送出。');
+    else if (!b.aiReady) notice('自動辨識還沒開啟，目前可上傳照片後手動填寫。');
+    $('tabs').hidden = !b.isAdmin;
+    [].forEach.call(document.querySelectorAll('.tab'), function (t) {
+      t.addEventListener('click', function () {
+        [].forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x === t); });
+        $('view-send').hidden = t.dataset.tab !== 'send'; $('view-admin').hidden = t.dataset.tab !== 'admin';
+        if (t.dataset.tab === 'admin') loadAdmin();
+      });
+    });
+    $('files').addEventListener('change', function () { addFiles(this.files); this.value = ''; });
+    var drop = $('drop');
+    ['dragover', 'dragenter'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+    ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+    drop.addEventListener('drop', function (e) { addFiles(e.dataTransfer.files); });
+    $('addBlank').addEventListener('click', function () { var inv = blank(); invoices.push(inv); $('done').hidden = true; rebuild(inv); });
+    $('submit').addEventListener('click', submit);
+    $('adminReload').addEventListener('click', loadAdmin);
+    $('adminDownload').addEventListener('click', function () {
+      var p = picked(); if (!p.length) return notice('請先勾選請購單');
+      notice(''); download(p.map(function (r) { return r.data; }), '合併' + p.length + '張');
+    });
+    $('adminDone').addEventListener('click', function () { mark('已上傳', '確定 N 張都已經上傳到 ERP？'); });
+    $('adminVoid').addEventListener('click', function () { mark('作廢', '確定作廢 N 張？作廢後發票可以重新送。'); });
+    $('vendorFile').addEventListener('change', function () { if (this.files[0]) importVendors(this.files[0]); this.value = ''; });
+  }).catch(function (e) { notice(errText(e)); });
+  }
+
+  var started = false;
+  OringoStaffSession.start({
+    gasUrl: GAS_URL,
+    bannerText: '⚠ 請點此授權，才能使用請購小工具',
+    onToken: function (t) { TOKEN = t; if (!started) { started = true; init(); } }
+  });
+})();
+</script>
+</body>
+</html>
