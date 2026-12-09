@@ -152,17 +152,10 @@
     };
   }
 
+  // 只回傳各款的型號備註（資料檔 note 欄）；腳型建議一律不顯示
   function advice(model, input) {
-    var tips = [], wide = input.width === 'wide', slim = input.width === 'slim', high = input.instep === 'high';
-    var slipper = model.type === 'slipper';
-    if (model.note && !(model.id === '2002' && slim)) tips.push(model.note + '。'); // 2002 偏瘦時結果區已說明
-    if (!slipper) {
-      if (model.width === 'narrow') tips.push('這款是窄楦，鞋型修長。' + (wide || high ? '你的腳偏寬或腳背高，請多試大半號，或比較下面的寬楦款。' : '一般或偏瘦腳型穿起來最俐落。'));
-      if (wide && model.type !== 'sandal') tips.push('皮革穿久會順著腳型變軟。前掌微緊時，門市可用皮革軟化劑與楦鞋器現場放鬆。');
-      if (high) tips.push('腳背高的人，德比鞋（鞋襟打開）通常比牛津鞋好調整。');
-      if (input.instep === 'low' && model.type !== 'sandal') tips.push('腳背偏低時，綁帶款可以收緊一些；樂福鞋要特別確認走路時後跟不會脫開。');
-      if (wide && model.type === 'dress') tips.push('紳士鞋可做腳寬局部訂製，費用與工期請洽門市（部分楦頭無法訂製）。');
-    }
+    var tips = [];
+    if (model.note && !(model.id === '2002' && input && input.width === 'slim')) tips.push(model.note + '。');
     return tips;
   }
 

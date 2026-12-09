@@ -320,7 +320,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
     }
 
     var tips = F.advice(model, i);
-    if (tips.length) html += '<h3>依你的腳型</h3><ul>'+tips.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ul>';
+    if (tips.length) html += '<h3>這款的提醒</h3><ul>'+tips.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ul>';
 
     var alts = alternatives(i);
     if (alts.length) html += '<h3>寬楦鞋款可以一起比較</h3><div class="alts">'+alts.map(function(m){
