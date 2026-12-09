@@ -158,8 +158,6 @@
     if (model.note && !(model.id === '2002' && slim)) tips.push(model.note + '。'); // 2002 偏瘦時結果區已說明
     if (!slipper) {
       if (model.width === 'narrow') tips.push('這款是窄楦，鞋型修長。' + (wide || high ? '你的腳偏寬或腳背高，請多試大半號，或比較下面的寬楦款。' : '一般或偏瘦腳型穿起來最俐落。'));
-      if (slim && model.width === 'wide') tips.push('寬楦對偏瘦的腳可能偏鬆，後跟若會滑動，可加後跟貼，或比較窄楦款。');
-      if (slim && model.width !== 'wide') tips.push('偏瘦的腳如果後跟有空隙（走路時襪子往下滑），可在後跟貼後跟貼；建議先穿一天再決定要不要貼。');
       if (wide && model.type !== 'sandal') tips.push('皮革穿久會順著腳型變軟。前掌微緊時，門市可用皮革軟化劑與楦鞋器現場放鬆。');
       if (high) tips.push('腳背高的人，德比鞋（鞋襟打開）通常比牛津鞋好調整。');
       if (input.instep === 'low' && model.type !== 'sandal') tips.push('腳背偏低時，綁帶款可以收緊一些；樂福鞋要特別確認走路時後跟不會脫開。');
