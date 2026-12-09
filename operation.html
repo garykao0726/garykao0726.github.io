@@ -325,6 +325,8 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
   <div class="kpi5" id="monthly-kpi"></div>
   <!-- 選定月份時顯示大型各店達成卡片 -->
   <div id="monthly-store-cards" style="display:none;margin-bottom:1.25rem"></div>
+  <!-- 選定月份時顯示各店商品屬性對照（Shopline POS，9月起）-->
+  <div id="monthly-attr-cards" style="display:none;margin-bottom:1.25rem"></div>
   <div class="g2">
     <div class="card">
       <div class="card-hdr">
@@ -1086,7 +1088,34 @@ function renderCustomerTrend(){
   const subNote=ctMetric==='visitors'?'；「新／舊／修」＝新客／舊客回購／維修來客佔比，三者互斥加總100%（維修不算在舊客內）':'';
   noteEl.textContent='🔺該店此指標表現最好的月份／🔻表現最差的月份（資料來源：月度營運表，僅2026年，故為月度環比比較，非YoY）'+subNote;
 }
-function renderMonthly(){if(!document.getElementById('m-pills').children.length){const pills=document.getElementById('m-pills');const all=document.createElement('button');all.className='mp active';all.textContent='全年 YTD';all.onclick=()=>selectMonth(0,all);pills.appendChild(all);for(let m=1;m<=12;m++){const b=document.createElement('button');b.className='mp';b.textContent=m+'月';b.onclick=function(){selectMonth(m,this)};pills.appendChild(b);}}renderMonthlyKPI();renderMonthlyStoreCards(selMonth);renderTrendChart();renderNoTrend();renderCompanyDonut();renderSrMonthly();renderChDonut();renderMonthlyWkDetail(selMonth);renderCustomerTrend();}
+/* 各店商品屬性對照（月度達成版型：先選月、下面五店並排）。資料＝南西分頁 NX_MONTHS[ym].prod.stores（Shopline POS，9月起同窗口）。沿用 nxAttr()。*/
+function renderMonthlyAttrCards(m){
+  const el=document.getElementById('monthly-attr-cards');if(!el)return;
+  if(m===0||typeof NX_MONTHS==='undefined'||typeof nxAttr!=='function'){el.style.display='none';return;}
+  const ym='2026'+String(m).padStart(2,'0');
+  const M=NX_MONTHS[ym],P=M&&M.prod?M.prod:null;
+  if(!P||!P.stores){el.style.display='none';return;}
+  el.style.display='block';
+  const IDX={'中山':0,'松菸':1,'台中':2,'東門':3,'誠品南西':4};
+  const LBL={'中山':'中山店','松菸':'松菸店','台中':'台中店','東門':'東門店','誠品南西':'誠品南西店'};
+  const orderN=['中山','松菸','台中','東門','誠品南西'].filter(k=>P.stores[k]);
+  const f=n=>Number(n).toLocaleString();
+  const cards=orderN.map(k=>{const s=P.stores[k],a=nxAttr(s),idx=IDX[k],col=S_COL[idx];
+    const pill=(l,v,hi)=>`<div class="stat-pill"><div class="stat-dot neu"></div>${l} <b${hi?' style="color:'+col+'"':''}>${v}</b></div>`;
+    const top=(s.style&&s.style[0])?s.style[0][0]+' '+Number(s.style[0][3]).toFixed(0)+'%':'—';
+    return `<div class="wkc" style="--wkc-col:${col}">
+      <div class="wkc-name">${S_EMO[idx]} ${LBL[k]}</div>
+      <div class="wkc-pct" style="color:${col};font-size:1.25rem">鞋占 ${Math.round(s.shoeShare)}%</div>
+      <div class="wkc-rev">鞋均價 $${f(s.shoeAvg)} · POS營收 $${f(s.rev)}</div>
+      <div style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-wrap:wrap;gap:5px">
+        ${pill('女款',Math.round(a.female)+'%')}${pill('樂福',Math.round(a.loafer)+'%')}${pill('XV1',Math.round(a.xv1)+'%')}${pill('牛津',Math.round(a.oxford)+'%')}${pill('瑪莉珍',Math.round(a.mj)+'%')}${pill('≥7000',Math.round(a.band7)+'%')}${pill('配件連帶',Math.round(a.attach)+'%',true)}
+      </div>
+      <div style="margin-top:6px;font-size:9px;color:var(--text-muted);font-family:'Space Mono',monospace">主力款式：${typeof nxEsc==='function'?nxEsc(top):top}</div>
+    </div>`;}).join('');
+  el.innerHTML=`<div class="sec-hdr" style="margin-bottom:.75rem"><div class="sec-title">${m}月 各店商品屬性對照</div><div class="sec-date">Shopline POS · 同窗口 ${P.winLabel}</div></div><div class="wk5">${cards}</div>`
+    +`<div style="font-size:9px;color:var(--text-muted);font-family:'Space Mono',monospace;margin-top:-.4rem">女款／款式／價格帶為占鞋款營收%；配件連帶＝買鞋訂單同時買襪子/保養/皮件的比例。9–11月才有 POS（南西9月開幕、各店 POS 9月中上線），其他月份不顯示。</div>`;
+}
+function renderMonthly(){if(!document.getElementById('m-pills').children.length){const pills=document.getElementById('m-pills');const all=document.createElement('button');all.className='mp active';all.textContent='全年 YTD';all.onclick=()=>selectMonth(0,all);pills.appendChild(all);for(let m=1;m<=12;m++){const b=document.createElement('button');b.className='mp';b.textContent=m+'月';b.onclick=function(){selectMonth(m,this)};pills.appendChild(b);}}renderMonthlyKPI();renderMonthlyStoreCards(selMonth);renderMonthlyAttrCards(selMonth);renderTrendChart();renderNoTrend();renderCompanyDonut();renderSrMonthly();renderChDonut();renderMonthlyWkDetail(selMonth);renderCustomerTrend();}
 function renderNoTrend(){
   const headEl=document.getElementById('no-trend-head'),noteEl=document.getElementById('no-trend-note'),stEl=document.getElementById('no-trend-stores');
   if(typeof MOPS==='undefined'){if(noteEl)noteEl.textContent='月度營運表尚未載入';return;}
@@ -1132,7 +1161,7 @@ const _agEl=document.getElementById('annual-gap-box');if(_agEl)_agEl.innerHTML=`
 function renderSrMonthly(){const el=document.getElementById('sr-monthly');el.innerHTML='';STORES.forEach((s,i)=>{const m=selMonth;let rev,tgt=getTgt(s,m),rev25;if(m===0){const curMo=new Date().getMonth()+1;rev=0;rev25=0;for(let i=1;i<curMo;i++){rev+=(D26[s]||[])[i-1]||0;rev25+=(D25[s]||[])[i-1]||0;}const d26cur=(D26[s]||[])[curMo-1]||0;rev+=(d26cur||Math.round((WK[s].mtdRev||0)/10000));rev25+=(D25[s]||[])[curMo-1]||0;let ytdTgt=0;for(let mi=1;mi<curMo;mi++)ytdTgt+=getTgt(s,mi);ytdTgt+=getTgt(s,curMo);tgt=ytdTgt;}else{rev=getD(s,2026,m);rev25=getD(s,2025,m);}const yoyNum=parseFloat(yd(rev,rev25));const yoy=isFinite(yoyNum)?yoyNum:null;const p=tgt>0?(rev/tgt*100):0,c=ac(p);const wrap=document.createElement('div'),row=document.createElement('div');row.className='sr'+(selStoreM===s?' active':'');row.innerHTML=`<div class="sr-top"><div class="sr-name">${S_EMO[i]} ${s}</div><div class="sr-rev">NT$${fw(rev)}萬 / 目標 ${fw(tgt)}萬</div></div><div class="prog"><div class="prog-bar" style="width:${Math.min(p,100)}%;background:${achColor(p)}"></div></div><div class="sr-body"><div class="sr-pills"><div class="sr-stat">YoY <b style="color:${yoy!==null?(yoy>=0?'var(--positive)':'var(--negative)'):'var(--text-muted)'}">${yoy!==null?(yoy>=0?'+':'')+yoy+'%':'—'}</b></div></div><div class="sr-rings">${miniRing(p, m===0?'累計達成':m+'月達成')}</div></div>`;row.onclick=()=>{selStoreM=selStoreM===s?null:s;renderSrMonthly();toggleMonthlyDetail();};wrap.appendChild(row);el.appendChild(wrap);});toggleMonthlyDetail();}
 function toggleMonthlyDetail(){const panel=document.getElementById('monthly-detail');if(!selStoreM){panel.style.display='none';return;}panel.style.display='block';const s=selStoreM,i=STORES.indexOf(s),color=S_COL[i];const m=selMonth;let rev,tgt=getTgt(s,m),rev25;if(m===0){const curMo=new Date().getMonth()+1;rev=0;rev25=0;for(let i=1;i<curMo;i++){rev+=(D26[s]||[])[i-1]||0;rev25+=(D25[s]||[])[i-1]||0;}const d26cur=(D26[s]||[])[curMo-1]||0;rev+=(d26cur||Math.round((WK[s].mtdRev||0)/10000));rev25+=(D25[s]||[])[curMo-1]||0;}else{rev=getD(s,2026,m);rev25=getD(s,2025,m);}const ach=(tgt>0?(rev/tgt*100):0).toFixed(1),yoy=parseFloat(yd(rev,rev25));const inner=document.getElementById('monthly-detail-inner');inner.innerHTML=`<div style="font-size:13px;font-weight:700;color:${color};margin-bottom:10px">${S_EMO[i]} ${s} 詳細分析</div><div class="dd4"><div class="dd-kpi"><div class="dd-l">累計營收</div><div class="dd-v" style="color:${color}">NT$${fw(rev)}萬</div></div><div class="dd-kpi"><div class="dd-l">達成率</div><div class="dd-v" style="color:${color}">${ach}%</div></div><div class="dd-kpi"><div class="dd-l">YoY</div><div class="dd-v" style="color:${yoy>=0?'var(--positive)':'var(--negative)'}">${yoy>=0?'+':''}${yoy}%</div></div><div class="dd-kpi"><div class="dd-l">年度目標</div><div class="dd-v" style="color:var(--text-muted)">NT$${fw(tgt)}萬</div></div></div><div style="position:relative;height:150px"><canvas id="sd-chart"></canvas></div>`;setTimeout(()=>{if(CH.sd)CH.sd.destroy();const curMo=new Date().getMonth()+1;const d26Series=(D26[s]||[]).map((v,mi)=>(mi+1)>curMo?null:v);CH.sd=new Chart(document.getElementById('sd-chart'),{data:{labels:['1','2','3','4','5','6','7','8','9','10','11','12'].map(m=>m+'月'),datasets:[{type:'bar',label:'2026',data:d26Series,backgroundColor:color+'30',borderColor:color,borderWidth:1.5,borderRadius:3},{type:'bar',label:'2025',data:D25[s],backgroundColor:'rgba(226,206,185,.5)',borderColor:'#CFA294',borderWidth:1,borderRadius:3},{type:'line',label:'目標',data:TARGETS[s],borderColor:'#A54A1A55',borderWidth:1.5,pointRadius:0,fill:false,borderDash:[4,4]}]},options:cOpts()});},50);}
 function renderChDonut(){const m=selMonth,vals=STORES.map(s=>getD(s,2026,m));const total=vals.reduce((a,b)=>a+b,0);if(CH.chd)CH.chd.destroy();CH.chd=new Chart(document.getElementById('ch-donut'),{type:'doughnut',data:{labels:STORES,datasets:[{data:vals,backgroundColor:S_COL.map(c=>c+'cc'),borderWidth:3,borderColor:'#fff',hoverBorderWidth:0}]},options:{cutout:'58%',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#fff',borderColor:'rgba(40,66,52,.15)',borderWidth:1,titleColor:'#284234',bodyColor:'#8D5531',callbacks:{label:ctx=>` ${ctx.label}: ${fw(ctx.parsed)}萬 (${(ctx.parsed/total*100).toFixed(1)}%)`}}}}});document.getElementById('ch-legend').innerHTML=STORES.map((s,i)=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)"><div style="display:flex;align-items:center;gap:6px"><div style="width:8px;height:8px;border-radius:50%;background:${S_COL[i]}"></div><span style="font-size:11px;color:var(--text-sub)">${s}</span></div><span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--text-muted)">${(vals[i]/total*100).toFixed(1)}%</span></div>`).join('');}
-function selectMonth(m,btn){selMonth=m;document.querySelectorAll('.mp').forEach(el=>el.classList.remove('active'));btn.classList.add('active');document.getElementById('ch-badge').textContent=m===0?'2026 YTD':'2026 '+m+'月';renderMonthlyKPI();renderMonthlyStoreCards(m);renderCompanyDonut();renderSrMonthly();renderChDonut();renderMonthlyWkDetail(m);}
+function selectMonth(m,btn){selMonth=m;document.querySelectorAll('.mp').forEach(el=>el.classList.remove('active'));btn.classList.add('active');document.getElementById('ch-badge').textContent=m===0?'2026 YTD':'2026 '+m+'月';renderMonthlyKPI();renderMonthlyStoreCards(m);renderMonthlyAttrCards(m);renderCompanyDonut();renderSrMonthly();renderChDonut();renderMonthlyWkDetail(m);}
 function renderMonthlyWkDetail(m){
   const sec=document.getElementById('monthly-wk-section');
   if(m===0){sec.style.display='none';return;}
