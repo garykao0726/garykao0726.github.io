@@ -27,7 +27,7 @@ h1{font-size:22px;font-weight:600;color:var(--green);line-height:1.3}
 .lead p{max-width:34em;color:var(--text-2)}
 .lead strong{display:block;font-size:28px;font-weight:600;color:var(--dark);line-height:1.3;margin-bottom:var(--s2)}
 main{display:grid;gap:var(--s6);padding-bottom:var(--s8)}
-main,section.block{background:var(--surface);border-top:3px solid var(--green);border-radius:4px;padding:var(--s5)}
+section.block{background:var(--surface);border-top:3px solid var(--green);border-radius:4px;padding:var(--s5)}
 section.block + section.block{margin-top:var(--s4)}
 h2{font-size:18px;font-weight:600;color:var(--green);margin-bottom:var(--s3)}
 h3{font-size:15px;font-weight:600;color:var(--green);margin:var(--s5) 0 var(--s2)}
@@ -84,7 +84,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
 <div class="wrap">
   <div class="lead">
     <strong>用你腳上的球鞋，找林果的尺寸</strong>
-    <p>輸入想穿的型號，再告訴我們平常的球鞋尺寸，就能知道先試哪一號。</p>
+    <p>輸入想穿的型號，再告訴我們平常的球鞋尺寸，就能知道該選哪一號。</p>
   </div>
   <main>
     <div>
@@ -182,7 +182,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
 
     <section class="block" id="result" aria-live="polite"></section>
   </main>
-  <footer>尺寸是依官網尺寸表與夥伴試穿紀錄推估，每個人腳型不同，請以實際試穿為準。</footer>
+  <footer>依官網尺寸表與試穿紀錄推估，每個人腳型不同，僅供參考。</footer>
 </div>
 
 <button type="button" id="bar" hidden><span id="bartext"></span><span>看建議</span></button>
@@ -312,19 +312,19 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
     if (r.outOfRange) {
       html += '<div class="warn">推估的尺寸超出這款的販售範圍（'+(r.outOfRange === 'big' ? '偏大' : '偏小')+'）。請洽門市或線上客服，確認是否能訂製或改看其他鞋款。</div>';
     }
-    var ownNote = i.own ? '<p class="hint">依你合腳的 '+i.own.model.id+' '+esc(i.own.model.name)+'（'+(i.own.model.unit === 'EU' ? '歐碼 ' : '英碼 ')+i.own.size+'）換算。不同楦頭的尺碼不一定一樣，這是參考值。</p>' : '';
+    var ownNote = i.own ? '<p class="hint">依你合腳的 '+i.own.model.id+' '+esc(i.own.model.name)+'（'+(i.own.model.unit === 'EU' ? '歐碼 ' : '英碼 ')+i.own.size+'）換算。</p>' : '';
     var unit = r.kind === 'slipper' ? '' : r.unit === 'EU' ? '歐碼 EU' : '英碼 UK';
-    html += '<div class="size"><span class="unit">'+(r.outOfRange ? '最接近' : '先試')+' '+unit+'</span><span class="big">'+r.primary+'</span></div>';
-    if (r.backup !== '' && r.backup !== undefined) html += '<p class="backup">再比較 <b>'+r.backup+'</b>，兩號都穿過再決定。</p>';
+    html += '<div class="size"><span class="unit">'+(r.outOfRange ? '最接近' : '建議')+' '+unit+'</span><span class="big">'+r.primary+'</span></div>';
+    if (r.backup !== '' && r.backup !== undefined) {
+      var pn = parseFloat(r.primary), bn = parseFloat(r.backup);
+      var why = isNaN(pn) || isNaN(bn) ? '也可以考慮' : bn > pn ? '喜歡穿得寬鬆一點，可以選' : '喜歡穿得貼腳一點，可以選';
+      html += '<p class="backup">'+why+' <b>'+r.backup+'</b>。</p>';
+    }
     html += ownNote;
 
     if (r.kind === 'slipper') {
       html += '<p class="hint">'+r.primary+'：EUR '+r.eur+'，腳長 '+r.range+' cm。'+(r.estimated ? '目前用球鞋尺寸推估腳長約 '+r.footCm.toFixed(1)+' cm，填實際腳長會更準。' : '')+'</p>';
       if (r.slimDown) html += '<p class="hint">偏瘦長腳型，這款已幫你減一個尺碼。</p>';
-    } else {
-      var conf = { high:'試穿紀錄與官網尺寸表算出來很接近。', mid:'幾種算法有落差或屬於推估，請務必兩號都試。', chart:(F.trialStats(model.trial) ? '只用腳長推估；加填球鞋尺寸可一起比對夥伴試穿紀錄。' : '這款還沒有夥伴試穿紀錄，只依官網尺寸表推估。') };
-      html += '<p class="hint">'+conf[r.confidence]+'</p>';
-      if (model.est) html += '<p class="hint">'+esc(model.est)+'。</p>';
     }
 
     var tips = F.advice(model, i);
@@ -334,16 +334,8 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
     if (alts.length) html += '<h3>寬楦鞋款可以一起比較</h3><div class="alts">'+alts.map(function(m){
       return '<button type="button" data-id="'+m.id+'"><span class="id">'+m.id+'</span>'+esc(m.name)+'</button>'; }).join('')+'</div>';
 
-    if (model.type !== 'slipper') {
-      html += '<h3>試穿時注意</h3><ul>'+F.TRYON.map(function(t){ return '<li>'+t+'</li>'; }).join('')+'</ul>';
-      html += '<details><summary>這個尺寸怎麼算出來的</summary><table><tr><th>依據</th><th>推估 '+r.unit+'</th></tr>' +
-        r.sources.map(function(s){ return '<tr><td>'+esc(s.label)+'</td><td class="num">'+fmt(s.value, r.unit)+'</td></tr>'; }).join('') + '</table>';
-      if (r.similar.length && !i.own) html += '<h3>球鞋尺寸相近的夥伴實穿</h3><table><tr><th>球鞋／腳型</th><th>這款穿</th></tr>' +
-        r.similar.map(function(s){ return '<tr><td><span class="num">'+s.cm+'</span> cm・'+FOOT_LABEL[s.foot]+'</td><td class="num">'+s.unit+' '+s.size+'</td></tr>'; }).join('') + '</table>';
-      html += '</details>';
-    }
     el.innerHTML = html + productLink();
-    barSize = (r.outOfRange ? '最接近 ' : '先試 ') + (r.kind === 'slipper' ? '' : r.unit) + '<b>' + r.primary + '</b>';
+    barSize = (r.outOfRange ? '最接近 ' : '建議 ') + (r.kind === 'slipper' ? '' : r.unit) + '<b>' + r.primary + '</b>';
     showBar();
   }
 
