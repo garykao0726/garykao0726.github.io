@@ -27,8 +27,7 @@ h1{font-size:22px;font-weight:600;color:var(--green);line-height:1.3}
 .lead p{max-width:34em;color:var(--text-2)}
 .lead strong{display:block;font-size:28px;font-weight:600;color:var(--dark);line-height:1.3;margin-bottom:var(--s2)}
 main{display:grid;gap:var(--s6);padding-bottom:var(--s8)}
-main,.faq{max-width:680px}
-section.block{background:var(--surface);border-top:3px solid var(--green);border-radius:4px;padding:var(--s5)}
+main,section.block{background:var(--surface);border-top:3px solid var(--green);border-radius:4px;padding:var(--s5)}
 section.block + section.block{margin-top:var(--s4)}
 h2{font-size:18px;font-weight:600;color:var(--green);margin-bottom:var(--s3)}
 h3{font-size:15px;font-weight:600;color:var(--green);margin:var(--s5) 0 var(--s2)}
@@ -50,14 +49,6 @@ input[type=search],input[type=number],select{width:100%;min-height:48px;padding:
 .kind{margin-left:auto;flex:none;font-size:12px;color:var(--text-2);border:var(--line);border-radius:4px;padding:0 var(--s2)}
 .how svg{display:block;width:100%;max-width:300px;height:auto;margin:var(--s2) 0}
 .how ol{padding-left:1.4em;font-size:15px}
-.faq{margin-bottom:var(--s6)}
-.faq details{border-bottom:var(--line)}
-.faq summary{margin-top:0;color:var(--text);font-weight:500;gap:var(--s3);justify-content:space-between;list-style:none;min-height:56px}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";font-family:'Space Mono',monospace;color:var(--green)}
-.faq details[open] summary::after{content:"-"}
-.faq .a{padding-bottom:var(--s4);max-width:44em;font-size:15px}
-.faq a,.hint a{color:var(--green)}
 .cta.second{background:var(--surface);color:var(--green);border:1px solid var(--green);margin-top:var(--s3)}
 .cta.second:hover{background:var(--sand-light)}
 .id{font-family:'Space Mono',monospace;color:var(--green);flex:none}
@@ -122,7 +113,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
           <select id="ownmodel"></select>
           <label class="field" for="ownsize">你穿幾號</label>
           <select id="ownsize"></select>
-          <p class="hint">用你合腳的那雙林果鞋，換算另一款。腳寬、腳背請在下面選，換算結果以實際試穿為準。</p>
+          <p class="hint">用你合腳的那雙林果鞋，換算另一款。不同楦頭的尺碼不一定一樣，所以每換一款，都請再選一次。忘記買幾號，可到官網會員中心的「訂單」查。腳寬、腳背請在下面選。</p>
         </div>
         <div id="sneakerbox">
         <label class="field" for="brand">品牌</label>
@@ -174,6 +165,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
       <section class="block" aria-labelledby="h-foot">
         <h2 id="h-foot">你的腳型</h2>
         <label class="field">腳掌寬度</label>
+        <p class="hint" style="margin-top:0">C 楦、M 楦等寬楦款，官網建議比平常的英碼小半號，已經自動算進去。這裡只要選你自己的腳。</p>
         <div class="seg" role="radiogroup" aria-label="腳掌寬度">
           <label><input type="radio" name="width" value="slim"><span>偏瘦</span></label>
           <label><input type="radio" name="width" value="mid" checked><span>適中</span></label>
@@ -190,16 +182,6 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
 
     <section class="block" id="result" aria-live="polite"></section>
   </main>
-  <section class="block faq" aria-labelledby="h-faq">
-    <h2 id="h-faq">大家常問的尺寸問題</h2>
-    <details><summary>球鞋穿 US 9，皮鞋為什麼不是同一個號碼？</summary><div class="a">運動鞋多用美碼 US，林果皮鞋多以英碼 UK 標示，挑皮鞋時通常要比運動鞋的 US 尺寸減 1 到 1.5 號。皮革會慢慢變軟服貼，一開始不用留太多空間。</div></details>
-    <details><summary>UK、EU、JP 怎麼對照？小白鞋是哪一種？</summary><div class="a">XV1 小白鞋這類 77、70 系列休閒鞋和 Bookbinder 樂福鞋用歐碼 EU，其他鞋款多用英碼 UK。<div id="charts"></div></div></details>
-    <details><summary>之前買過別款，這次拿一樣的尺寸嗎？</summary><div class="a">不一定。不同系列的楦頭不一樣，尺碼建議也不同。換款式時，在上面輸入那一款的型號再看一次。</div></details>
-    <details><summary>腳比較寬，要不要大半號？</summary><div class="a">不一定要加大。C 楦、M 楦本身就比較適合寬腳，這類楦頭較寬的款式，官網尺寸表反而會建議減小半號。在上面「腳掌寬度」選偏寬，建議尺寸會一起算進去。</div></details>
-    <details><summary>尺寸缺貨，或需要特大、特小尺碼？</summary><div class="a">缺貨可以在商品頁按「貨到通知」。部分款式有大尺碼 UK 11 到 13、小尺碼 UK 2.5 到 5，請看官網「大小尺碼」分類。</div></details>
-    <details><summary>忘記以前買幾號了？</summary><div class="a">官網訂單可以登入會員中心，在「訂單」裡查看。門市購買的請洽原購買門市或線上客服。</div></details>
-    <p class="hint">還有問題，歡迎<a target="_blank" rel="noopener" href="https://page.line.me/xcy9742q">用 LINE 詢問客服</a>（週一至週五 10:00 到 18:00）。</p>
-  </section>
   <footer>尺寸是依官網尺寸表與夥伴試穿紀錄推估，每個人腳型不同，請以實際試穿為準。</footer>
 </div>
 
@@ -376,13 +358,6 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
     return '<a class="cta" target="_blank" rel="noopener" href="https://www.oringoshoes.com/products/'+encodeURIComponent(model.slug)+'">到官網看這款</a>' +
       (model.type === 'slipper' ? '' : '<a class="cta second" target="_blank" rel="noopener" href="https://stock.oringo.tw/?q='+encodeURIComponent(model.id)+'">查這款各門市庫存</a>');
   }
-  function charts(){
-    var one = function(title, rows){
-      return '<h3>'+title+'</h3><table><tr><th>英碼 UK</th><th>歐碼 EU</th><th>日碼 JP</th></tr>' + rows.map(function(r){
-        return '<tr><td class="num">'+r[0]+'</td><td class="num">'+r[1]+'</td><td class="num">'+r[2]+'</td></tr>'; }).join('') + '</table>';
-    };
-    $('charts').innerHTML = one('男鞋', D.CHARTS.men) + one('女鞋', D.CHARTS.women) + '<p class="hint">個別鞋款的對照可能略有不同，以該款商品頁的尺寸表為準。</p>';
-  }
 
   $('q').addEventListener('input', function(){
     var q = $('q').value.trim();
@@ -401,7 +376,7 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
   ['cm','foot'].forEach(function(id){ $(id).addEventListener('input', render); });
   document.querySelectorAll('input[name="width"],input[name="instep"]').forEach(function(r){ r.addEventListener('change', render); });
 
-  fillBrands(); fillSizes(); fillOwn(); setSrc(); charts();
+  fillBrands(); fillSizes(); fillOwn(); setSrc();
   select(new URLSearchParams(location.search).get('model'));
 })();
 </script>
