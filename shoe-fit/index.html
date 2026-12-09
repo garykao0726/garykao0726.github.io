@@ -59,8 +59,6 @@ input[type=search],input[type=number],select{width:100%;min-height:48px;padding:
 .size{display:flex;align-items:flex-end;gap:var(--s4);flex-wrap:wrap;margin:var(--s4) 0 var(--s2)}
 .size .big{font-family:'Space Mono',monospace;font-weight:700;font-size:clamp(72px,16vw,120px);line-height:.9;color:var(--dark)}
 .size .unit{font-size:24px;font-weight:600;color:var(--green)}
-.backup{font-size:17px}
-.backup b{font-family:'Space Mono',monospace;color:var(--rust);font-size:22px}
 ul{padding-left:1.2em}
 li{margin-bottom:var(--s2)}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -314,11 +312,6 @@ footer{font-size:13px;color:var(--text-2);padding-bottom:var(--s6)}
     var ownNote = i.own ? '<p class="hint">依你合腳的 '+i.own.model.id+' '+esc(i.own.model.name)+'（'+(i.own.model.unit === 'EU' ? '歐碼 ' : '英碼 ')+i.own.size+'）換算。</p>' : '';
     var unit = r.kind === 'slipper' ? '' : r.unit === 'EU' ? '歐碼 EU' : '英碼 UK';
     html += '<div class="size"><span class="unit">'+(r.outOfRange ? '最接近' : '建議')+' '+unit+'</span><span class="big">'+r.primary+'</span></div>';
-    if (r.backup !== '' && r.backup !== undefined) {
-      var pn = parseFloat(r.primary), bn = parseFloat(r.backup);
-      var why = isNaN(pn) || isNaN(bn) ? '也可以考慮' : bn > pn ? '喜歡穿得寬鬆一點，可以選' : '喜歡穿得貼腳一點，可以選';
-      html += '<p class="backup">'+why+' <b>'+r.backup+'</b>。</p>';
-    }
     html += ownNote;
 
     if (r.kind === 'slipper') {
