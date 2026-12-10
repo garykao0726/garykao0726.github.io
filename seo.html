@@ -56,6 +56,13 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
 .pos{background:rgba(26,122,74,.08);color:var(--positive)}.neg{background:rgba(192,57,43,.08);color:var(--negative)}.neu{background:var(--surface2);color:var(--text-muted)}
 .kc-vs{font-size:10px;color:var(--text-muted)}
 
+/* ── Google AI 搜尋成效（GSC） ── */
+.gsc-bar{height:4px;background:var(--green);border-radius:2px;opacity:.75;margin-top:4px}
+.gsc-pg{color:var(--text);text-decoration:none;word-break:break-all}
+.gsc-pg:hover{text-decoration:underline}
+.gsc-legend{display:flex;gap:14px;font-size:10px;color:var(--text-muted);font-family:'Space Mono',monospace;margin-top:6px}
+.gsc-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
 /* ── Urgent tasks ── */
 .urgent-banner{background:var(--green);border-radius:12px;padding:1.5rem;margin-bottom:1.25rem;color:var(--sand)}
 .urgent-title{font-size:14px;font-weight:700;color:var(--sand);margin-bottom:1rem;display:flex;align-items:center;gap:8px}
@@ -210,6 +217,35 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-seri
       </div>
       <div style="overflow-x:auto"><table class="geo-tbl" id="geo-tbl"></table></div>
       <div class="geo-urls" id="geo-urls"></div>
+    </div>
+  </div>
+
+  <!-- Google AI 搜尋成效（Search Console 生成式 AI） -->
+  <div class="sec-hdr">
+    <div class="sec-title">Google AI 搜尋成效（Search Console）</div>
+    <div class="sec-date" id="gsc-period">—</div>
+  </div>
+  <div id="gsc-pending" style="display:none">
+    <div class="pending-box">⏳ <span>Google AI 搜尋成效還沒有資料——每週一早上自動更新後會出現。</span></div>
+  </div>
+  <div id="gsc-wrap" style="display:none">
+    <div class="kpi-bar" id="gsc-kpi"></div>
+    <div class="card" style="margin-bottom:1.25rem">
+      <div class="card-hdr">
+        <span class="card-lbl">每日 AI 點擊</span>
+        <span class="card-badge" id="gsc-chart-badge">—</span>
+      </div>
+      <div id="gsc-chart"></div>
+    </div>
+    <div class="card" style="margin-bottom:1.25rem">
+      <div class="card-hdr">
+        <span class="card-lbl">最常出現在 Google AI 的頁面</span>
+        <span class="card-badge" id="gsc-tbl-badge">—</span>
+      </div>
+      <div style="overflow-x:auto"><table class="geo-tbl" id="gsc-tbl"></table></div>
+      <div style="font-size:10px;color:var(--text-muted);margin-top:.9rem;line-height:1.6">
+        資料來源：Google Search Console「生成式 AI」範圍，包含 AI Overviews、AI Mode 與 Discover（Google 未提供拆分）。只有頁面層級，沒有關鍵字與平均排名；資料約有 2–3 天延遲。
+      </div>
     </div>
   </div>
 
@@ -725,10 +761,103 @@ function renderCompetitors(own,comp){
   }).join('');
 }
 
+// ── Google AI 搜尋成效（Search Console 生成式 AI）──
+// 資料：試算表分頁「GSC生成式AI」（每日）、「GSC生成式AI頁面」（每週頁面排行），由 Mac 每週一自動更新
+const gscN=n=>Math.round(n).toLocaleString('en-US');
+const gscP=v=>(v*100).toFixed(1)+'%';
+const gscEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function gscDelta(cur,prev){
+  if(!prev)return'<span class="kc-vs">—</span>';
+  const p=(cur-prev)/prev*100,up=p>=0;
+  return`<span class="delta ${Math.abs(p)<1?'neu':up?'pos':'neg'}">${up?'↑':'↓'} ${Math.abs(p).toFixed(0)}%</span><span class="kc-vs">vs 前 7 天</span>`;
+}
+function gscChart(days){
+  const W=720,H=190,pl=38,pr=6,pt=10,pb=24;
+  const max=Math.max(1,...days.map(x=>x.ac));
+  const bw=(W-pl-pr)/days.length;
+  const y=v=>pt+(H-pt-pb)*(1-v/max);
+  let s=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="每日 AI 點擊">`;
+  [0,.5,1].forEach(f=>{const v=max*f,yy=y(v);
+    s+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="rgba(40,66,52,.10)"/><text x="${pl-6}" y="${yy+3}" text-anchor="end" font-size="9" font-family="Space Mono,monospace" fill="#b09a88">${Math.round(v)}</text>`;});
+  days.forEach((x,i)=>{
+    const recent=i>=days.length-7,bx=pl+i*bw+bw*.15,by=y(x.ac);
+    s+=`<rect x="${bx}" y="${by}" width="${bw*.7}" height="${Math.max(0,H-pb-by)}" rx="2" fill="${recent?'#284234':'#CFA294'}"><title>${x.date}：${gscN(x.ac)} 次點擊／${gscN(x.ai)} 次曝光</title></rect>`;
+    if(i%7===0||i===days.length-1)
+      s+=`<text x="${bx+bw*.35}" y="${H-8}" text-anchor="middle" font-size="9" font-family="Space Mono,monospace" fill="#b09a88">${x.date.slice(5).replace('-','/')}</text>`;
+  });
+  return s+'</svg><div class="gsc-legend"><span><i style="background:#284234"></i>最近 7 天</span><span><i style="background:#CFA294"></i>更早</span></div>';
+}
+async function loadGscData(){
+  try{
+    const [d,p]=await Promise.all([loadGvizTable('GSC生成式AI'),loadGvizTable('GSC生成式AI頁面')]);
+    const ix=(c,n)=>c.indexOf(n);
+    const D={date:ix(d.cols,'日期'),ac:ix(d.cols,'AI點擊'),ai:ix(d.cols,'AI曝光'),tc:ix(d.cols,'全部點擊'),ti:ix(d.cols,'全部曝光')};
+    if(!d.rows||!d.rows.length||Object.values(D).some(v=>v<0)){document.getElementById('gsc-pending').style.display='block';return;}
+    const days=d.rows.map(r=>({date:String(r[D.date]||''),ac:+r[D.ac]||0,ai:+r[D.ai]||0,tc:+r[D.tc]||0,ti:+r[D.ti]||0}))
+      .filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date<b.date?-1:1);
+    if(!days.length){document.getElementById('gsc-pending').style.display='block';return;}
+    const sum=(arr,k)=>arr.reduce((s,x)=>s+x[k],0);
+    const last7=days.slice(-7),prev7=days.length>=14?days.slice(-14,-7):[];
+    const ac=sum(days,'ac'),ai=sum(days,'ai'),tc=sum(days,'tc'),ti=sum(days,'ti');
+    const ctr=ai?ac/ai:0,allCtr=ti?tc/ti:0;
+    document.getElementById('gsc-period').textContent=`${days[0].date} ~ ${days[days.length-1].date}`;
+    document.getElementById('gsc-kpi').innerHTML=`
+      <div class="kc" style="--kc-color:var(--green)">
+        <div class="kc-l">AI 點擊（近 ${days.length} 天）</div>
+        <div class="kc-v">${gscN(ac)}</div>
+        <div class="kc-d">${gscDelta(sum(last7,'ac'),sum(prev7,'ac'))}</div>
+      </div>
+      <div class="kc" style="--kc-color:var(--gray-pink)">
+        <div class="kc-l">AI 曝光（近 ${days.length} 天）</div>
+        <div class="kc-v">${gscN(ai)}</div>
+        <div class="kc-d">${gscDelta(sum(last7,'ai'),sum(prev7,'ai'))}</div>
+      </div>
+      <div class="kc" style="--kc-color:var(--green)">
+        <div class="kc-l">AI 點擊率 CTR</div>
+        <div class="kc-v">${gscP(ctr)}</div>
+        <div class="kc-d"><span class="kc-vs">整體搜尋 ${gscP(allCtr)}</span></div>
+      </div>
+      <div class="kc" style="--kc-color:var(--gray-pink)">
+        <div class="kc-l">AI 占整體點擊</div>
+        <div class="kc-v">${tc?gscP(ac/tc):'—'}</div>
+        <div class="kc-d"><span class="kc-vs">曝光占比 ${ti?gscP(ai/ti):'—'}</span></div>
+      </div>`;
+    document.getElementById('gsc-chart').innerHTML=gscChart(days);
+    document.getElementById('gsc-chart-badge').textContent='每日 · 最近 7 天為深色';
+
+    // 頁面排行：取最新一週
+    const P={ws:ix(p.cols,'週起日'),we:ix(p.cols,'週結束日'),pg:ix(p.cols,'頁面'),c:ix(p.cols,'AI點擊'),i:ix(p.cols,'AI曝光'),t:ix(p.cols,'AI_CTR')};
+    const tbl=document.getElementById('gsc-tbl');
+    if(p.rows&&p.rows.length&&Object.values(P).every(v=>v>=0)){
+      const latest=p.rows.map(r=>String(r[P.ws])).sort().pop();
+      const top=p.rows.filter(r=>String(r[P.ws])===latest).map(r=>({pg:String(r[P.pg]||''),c:+r[P.c]||0,i:+r[P.i]||0,t:+r[P.t]||0}))
+        .sort((a,b)=>b.c-a.c).slice(0,10);
+      const mx=Math.max(1,...top.map(x=>x.c));
+      const weekEnd=String((p.rows.find(r=>String(r[P.ws])===latest)||[])[P.we]||'');
+      document.getElementById('gsc-tbl-badge').textContent=`${latest} ~ ${weekEnd} · 前 ${top.length} 名`;
+      tbl.innerHTML='<thead><tr><th>頁面</th><th class="c">AI 點擊</th><th class="c">AI 曝光</th><th class="c">CTR</th></tr></thead><tbody>'+
+        top.map(x=>{
+          let path=x.pg.replace(/^https?:\/\/[^/]+/,'')||'/';
+          const label=path==='/'?'/（首頁）':decodeURIComponent(path);
+          const safe=/^https:\/\//.test(x.pg)?gscEsc(x.pg):'#';
+          return`<tr><td><a class="gsc-pg" href="${safe}" target="_blank" rel="noopener">${gscEsc(label)}</a><div class="gsc-bar" style="width:${Math.round(x.c/mx*100)}%"></div></td>
+            <td class="c">${gscN(x.c)}</td><td class="c">${gscN(x.i)}</td><td class="c">${gscP(x.t)}</td></tr>`;
+        }).join('')+'</tbody>';
+    }else{
+      tbl.innerHTML='<tbody><tr><td style="color:var(--text-muted)">頁面排行還沒有資料</td></tr></tbody>';
+    }
+    document.getElementById('gsc-wrap').style.display='block';
+  }catch(e){
+    console.warn('GSC 載入失敗',e);
+    document.getElementById('gsc-pending').style.display='block';
+  }
+}
+
 (function tick(){const n=new Date();document.getElementById('clock').textContent=[n.getHours(),n.getMinutes(),n.getSeconds()].map(v=>('0'+v).slice(-2)).join(':');setTimeout(tick,1000);})();
 loadSeoData();
 loadGoalData();
 loadGeoData();
+loadGscData();
 </script>
 </body>
 </html>
