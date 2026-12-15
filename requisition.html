@@ -856,14 +856,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     ]);
   }
   var IMPORT_TIP = '匯入 ERP 後請核對「廠商」欄；自來水代徵費用那張，另外把稅別改成「免稅」（ERP 匯入帶不進去）。';
-  /* 檔名帶「申請人＋日期時間（到秒）＋第一張請購單主旨＋張數」，每次下載都不同，不會互相蓋掉 */
-  var lastStamp = '', stampRepeat = 1;
+  /* 檔名帶「申請人＋日期＋第一張請購單主旨＋張數」，不同明細檔名就不同 */
   function fileName(reqs, who) {
-    var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
-    var stamp = today().replace(/-/g, '') + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
-    if (stamp === lastStamp) stamp += '-' + (++stampRepeat); else { lastStamp = stamp; stampRepeat = 1; }   // 同一秒內連按也不重名
-    var subject = String((reqs[0] && reqs[0].subject) || '').replace(/[\\\/:*?"<>|\s]+/g, '').slice(0, 24);
-    return ['請購匯入', who, stamp, subject, reqs.length > 1 ? '共' + reqs.length + '張' : ''].filter(Boolean).join('_') + '.xls';
+    var subject = String((reqs[0] && reqs[0].subject) || '').replace(/[\\\/:*?"<>|\s]+/g, '').slice(0, 40);
+    return ['請購匯入', who, today().replace(/-/g, ''), subject, reqs.length > 1 ? '共' + reqs.length + '張' : ''].filter(Boolean).join('_') + '.xls';
   }
   function download(reqs, label) {
     var data = Core.makeXls(XLSX, reqs, today());
