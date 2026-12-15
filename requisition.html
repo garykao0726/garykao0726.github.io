@@ -348,7 +348,6 @@ var Core = (function () {
     if (PAY_METHODS.indexOf(inv.payMethod) < 0) errors.push('請選付款方式');
     if (isInvoice && !/^[A-Z]{2}\d{8}$/.test(inv.invoiceNo || '')) errors.push('發票號碼應為 2 碼英文＋8 碼數字');
     if (inv.invoiceNo && ctx.all.filter(function (o) { return o.invoiceNo === inv.invoiceNo; }).length > 1) errors.push('這批裡有相同發票號碼');
-    if (inv.duplicate) errors.push('這張發票已由 ' + inv.duplicate.applicant + ' 送過（' + inv.duplicate.id + '）');
     if (cat && /未滿12萬/.test(cat.name) && total >= 120000) errors.push('單筆 12 萬以上要走設備款攤提，請找財會');
     if (inv.payTo === 'vendor' && !clean(inv.vendor)) errors.push('請填廠商名稱');
     if (inv.payMethod === CARD && !clean(inv.vendor || inv.sellerName)) errors.push('請填刷卡的商家');
@@ -366,6 +365,7 @@ var Core = (function () {
       else if (state === 'error') errors.push('廠商名單查不到（連線問題），請按「廠商核對」裡的重新核對');
       else if (state !== true) errors.push('正在核對廠商名單…');
     }
+    if (inv.duplicate) warnings.push('這張發票已由 ' + inv.duplicate.applicant + ' 送過（' + inv.duplicate.id + '）；重新上傳的話可以直接送，不會擋');
     (inv.unsure || []).length && warnings.push('辨識不確定：' + inv.unsure.join('、'));
     return { errors: errors, warnings: warnings };
   }
@@ -856,10 +856,19 @@ if (typeof module !== 'undefined') module.exports = Core;
     ]);
   }
   var IMPORT_TIP = '匯入 ERP 後請核對「廠商」欄；自來水代徵費用那張，另外把稅別改成「免稅」（ERP 匯入帶不進去）。';
+  /* 檔名帶「申請人＋日期時間（到秒）＋第一張請購單主旨＋張數」，每次下載都不同，不會互相蓋掉 */
+  var lastStamp = '', stampRepeat = 1;
+  function fileName(reqs, who) {
+    var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+    var stamp = today().replace(/-/g, '') + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    if (stamp === lastStamp) stamp += '-' + (++stampRepeat); else { lastStamp = stamp; stampRepeat = 1; }   // 同一秒內連按也不重名
+    var subject = String((reqs[0] && reqs[0].subject) || '').replace(/[\\\/:*?"<>|\s]+/g, '').slice(0, 24);
+    return ['請購匯入', who, stamp, subject, reqs.length > 1 ? '共' + reqs.length + '張' : ''].filter(Boolean).join('_') + '.xls';
+  }
   function download(reqs, label) {
     var data = Core.makeXls(XLSX, reqs, today());
     var url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.ms-excel' }));
-    var a = el('a', { href: url, download: '請購匯入_' + label + '_' + today().replace(/-/g, '') + '.xls' });
+    var a = el('a', { href: url, download: fileName(reqs, label) });
     document.body.appendChild(a); a.click(); a.remove();
   }
 
