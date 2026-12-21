@@ -730,7 +730,7 @@ const MOCK = {
   overview: {
     sessions: { v: '23,840', delta: 8.4, vs: 'vs 上週', color: '#284234' },
     newUsers: { v: '14,210', delta: 12.1, vs: 'vs 上週', color: '#5a8a6e' },
-    siteCVR: { v: '0.42%', delta: -0.03, vs: '目標 0.35%', color: '#A54A1A' },
+    siteCVR: { v: '0.42%', delta: -0.03, vs: '綠燈 ≥ 0.22%', color: '#A54A1A' },
     cartAbandon: { v: '68.3%', delta: -2.1, vs: 'vs 上週', color: '#8D5531' },
     revenue: { v: 'NT$1.82M', delta: 5.7, vs: '本週累計', color: '#1a7a4a' },
     whereOringoPv: { v: '1,240', delta: 5.2, vs: '林果在哪裡 PV', color: '#CFA294' }
@@ -954,7 +954,7 @@ function processMarketingData(rows){
   };
   return{
     updatedAt,weekLabel,mom,yoy,adYear,adMonth,weekRev:twRev,weekAch,
-    overview:{sessions:{v:twS.toLocaleString(),delta:pct(twS,lwS),vs:'vs 上週',color:'#284234'},newUsers:{v:twN.toLocaleString(),delta:pct(twN,lwN),vs:'vs 上週',color:'#5a8a6e'},siteCVR:{v:twCvr.toFixed(2)+'%',delta:Math.round((twCvr-lwCvr)*100)/100,vs:'目標 0.35%',color:'#A54A1A'},cartAbandon:{v:twCart.toFixed(1)+'%',delta:Math.round((twCart-lwCart)*10)/10,vs:'vs 上週',color:'#8D5531'},revenue:{v:'NT$'+Math.round(twRev).toLocaleString(),delta:pct(twRev,lwRev),vs:'本週達成 '+weekAch+'%',color:'#1a7a4a'},whereOringoPv:{v:sum(tw,6).toLocaleString(),delta:pct(sum(tw,6),sum(lw,6)),vs:'林果在哪裡 PV',color:'#CFA294'}},
+    overview:{sessions:{v:twS.toLocaleString(),delta:pct(twS,lwS),vs:'vs 上週',color:'#284234'},newUsers:{v:twN.toLocaleString(),delta:pct(twN,lwN),vs:'vs 上週',color:'#5a8a6e'},siteCVR:{v:twCvr.toFixed(2)+'%',delta:Math.round((twCvr-lwCvr)*100)/100,vs:'綠燈 ≥ 0.22%',color:'#A54A1A'},cartAbandon:{v:twCart.toFixed(1)+'%',delta:Math.round((twCart-lwCart)*10)/10,vs:'vs 上週',color:'#8D5531'},revenue:{v:'NT$'+Math.round(twRev).toLocaleString(),delta:pct(twRev,lwRev),vs:'本週達成 '+weekAch+'%',color:'#1a7a4a'},whereOringoPv:{v:sum(tw,6).toLocaleString(),delta:pct(sum(tw,6),sum(lw,6)),vs:'林果在哪裡 PV',color:'#CFA294'}},
     channels:[
       {name:'Organic Search',sessions:sum(tw,7), purchases:'—',revenue:sum(tw,34),roas:'—'},
       {name:'Paid Search',   sessions:sum(tw,8), purchases:'—',revenue:sum(tw,9), roas:gSpend>0?Math.round(sum(tw,9)/gSpend*100)/100:'—'},
@@ -1262,14 +1262,14 @@ function renderAdwWeek(d){
   const chg=(c,p)=>p?`${c>=p?'+':''}${((c-p)/p*100).toFixed(1)}%`:'';
   const feeRoas=rl&&rl.real_roas_fee!==null&&rl.real_roas_fee!==undefined?rl.real_roas_fee:null;
   const roasColor=feeRoas===null?'#b09a88':feeRoas>=4.5?'#1a7a4a':feeRoas>=2?'#b8860b':'#c0392b';
-  const cv=g?Number(g.cvr_pct):null, cvColor=cv===null?'#b09a88':cv>=0.35?'#1a7a4a':cv>=0.28?'#b8860b':'#c0392b';
+  const cv=g?Number(g.cvr_pct):null, cvColor=cv===null?'#b09a88':cv>=0.22?'#1a7a4a':cv>=0.19?'#b8860b':'#c0392b';
   renderKPIs('adw-kpi',{
     'Meta 花費':{v:m?R(m.spend):'讀取失敗',delta:null,vs:m&&m.prev_spend?`上週 ${R(m.prev_spend)}（${chg(m.spend,m.prev_spend)}）`:'三個廣告帳號合計',color:'#1877F2'},
     '真實 ROAS · 不含服務費':{v:rl&&rl.real_roas!==null&&rl.real_roas!==undefined?rl.real_roas.toFixed(2)+'x':'—',delta:null,
       vs:rl&&rl.complete?`官網付款營收 ÷ Meta 花費`:(rl?`官網每日營收 ${rl.days_have}/7 天，不計算`:'讀取失敗'),color:'#284234'},
     '真實 ROAS · 含服務費':{v:feeRoas!==null?feeRoas.toFixed(2)+'x':'—',delta:null,
       vs:rl&&rl.complete?`÷ 花費×1.15 · 獎金線 4.5 · 放行 2.0 · 兩平 1.61`:(rl?`官網每日營收 ${rl.days_have}/7 天，不計算`:'讀取失敗'),color:roasColor},
-    '整站轉換率':{v:g?cv+'%':'讀取失敗',delta:null,vs:g?`上週 ${g.prev_cvr_pct}% · 目標 0.35／警告 0.28`:'GA4',color:cvColor},
+    '整站轉換率':{v:g?cv+'%':'讀取失敗',delta:null,vs:g?`上週 ${g.prev_cvr_pct}% · 綠燈 ≥0.22／紅燈 <0.19`:'GA4',color:cvColor},
     'Meta 自報 ÷ 官網付款營收':{v:rl&&rl.meta_value_over_revenue!==null&&rl.meta_value_over_revenue!==undefined?rl.meta_value_over_revenue.toFixed(2)+'x':'—',delta:null,vs:m?`Meta 自報 ROAS 不含 ${adwX_(m.meta_roas)}／含服務費 ${adwX_(m.meta_roas_fee!==undefined?m.meta_roas_fee:adwFee_(m.meta_roas))}，只比組間`:'—',color:'#8D5531'}
   });
   // 各層
@@ -2163,8 +2163,8 @@ function buildMktInsights(M,P,Y){
     out.push({sev,tag:'電商營收',title:`${mo}官網營收 ${f(M.ecRev)}`+(ach!=null?`（達標 ${ach}%）`:''),body:`GA4 電商營收 ${f(M.ecRev)}，訂單 ${f(M.ecOrders)} 筆，客單價 NT$${f(M.aov)}。`+(ach!=null?`對月目標 NT$${f(tgt)} 達成 ${ach}%。`:''),data:`營收 ${f(M.ecRev)} ｜ 訂單 ${M.ecOrders} ｜ AOV ${f(M.aov)}`});
   }
   if(M.siteCVR>0){
-    const sev=M.siteCVR>=0.35?'green':M.siteCVR>=0.28?'amber':'red';
-    out.push({sev,tag:'轉換',title:`${mo}整站 CVR ${M.siteCVR.toFixed(2)}%`,body:`整站轉換率 ${M.siteCVR.toFixed(2)}%（目標 0.35%）。`+(P&&P.siteCVR>0?`上月 ${P.siteCVR.toFixed(2)}%。`:'')+(M.cartRate>0?`購物車放棄率 ${M.cartRate.toFixed(1)}%。`:''),data:`CVR ${M.siteCVR.toFixed(2)}%`+(M.cartRate>0?` ｜ 放棄率 ${M.cartRate.toFixed(1)}%`:'')});
+    const sev=M.siteCVR>=0.22?'green':M.siteCVR>=0.19?'amber':'red';
+    out.push({sev,tag:'轉換',title:`${mo}整站 CVR ${M.siteCVR.toFixed(2)}%`,body:`整站轉換率 ${M.siteCVR.toFixed(2)}%（綠燈 ≥ 0.22%、紅燈 < 0.19%）。`+(P&&P.siteCVR>0?`上月 ${P.siteCVR.toFixed(2)}%。`:'')+(M.cartRate>0?`購物車放棄率 ${M.cartRate.toFixed(1)}%。`:''),data:`CVR ${M.siteCVR.toFixed(2)}%`+(M.cartRate>0?` ｜ 放棄率 ${M.cartRate.toFixed(1)}%`:'')});
   }
   if(P){
     const ch=[['IG',M.ig,P.ig],['FB',M.fb,P.fb],['LINE',M.line,P.line]].map(a=>({nm:a[0],c:a[1],p:a[2],d:a[2]>0?pc(a[1],a[2]):null})).filter(x=>x.d!=null);
@@ -2339,7 +2339,7 @@ function renderGoals(){
   if(stdEl)stdEl.innerHTML=`<thead><tr><th>指標</th><th>年度目標</th><th>黃警閾值</th><th>紅警閾值</th><th>說明</th></tr></thead><tbody>
     <tr><td class="td-s">廣告 ROAS</td><td>≥ 4.5</td><td>3.5–4.49</td><td>&lt; 3.5</td><td>Meta+Google GA4 轉換歸因</td></tr>
     <tr><td class="td-s">全站 ROAS</td><td>≥ 7.5</td><td>6.0–7.49</td><td>&lt; 6.0</td><td>電商月營收 ÷ 廣告花費（未含服費）</td></tr>
-    <tr><td class="td-s">整站 CVR</td><td>≥ 0.35%</td><td>0.28–0.34%</td><td>&lt; 0.28%</td><td>GA4 整站電商轉換率（年均值）</td></tr>
+    <tr><td class="td-s">整站 CVR</td><td>≥ 0.22%（挑戰 0.25%）</td><td>0.19–0.21%</td><td>&lt; 0.19%</td><td>GA4 整站電商轉換率（年均值）；0.35% 為長期願景，不當年度達標</td></tr>
     <tr><td class="td-s">廣告費率 / 全通路</td><td>≤ 6%</td><td>6–8%</td><td>&gt; 8%</td><td>廣告花費（含服費）÷ 全通路月營收</td></tr>
     <tr><td class="td-s">廣告費率 / 電商</td><td>≤ 20%</td><td>20–25%</td><td>&gt; 25%</td><td>廣告花費（含服費）÷ 電商月營收</td></tr>
     <tr><td class="td-s">廣告年度預算</td><td>≤ 221萬</td><td>210–221萬</td><td>&gt; 221萬</td><td>含 15% 代理服務費，超支即警示</td></tr>
@@ -2361,17 +2361,17 @@ function renderGoals(){
   const pace=p.mo/12;
 
   // 目標進度卡（isRatio→直接比；cumulative→比 actual vs target*pace）
-  function gKpi(lbl,actual,target,unit,isRatio,upper,note){
+  function gKpi(lbl,actual,target,unit,isRatio,upper,note,warnRatio){
     const effTgt=isRatio?target:target*pace;
     const rawPct=effTgt>0?actual/effTgt:0;
     const pct=Math.round(rawPct*100);
     let cls;
     if(upper){cls=pct<=100?'tgt-good':pct<=115?'tgt-warn':'tgt-bad';}
-    else{cls=pct>=100?'tgt-good':pct>=75?'tgt-warn':'tgt-bad';}
+    else{cls=pct>=100?'tgt-good':rawPct>=(warnRatio||0.75)?'tgt-warn':'tgt-bad';}
     const color=cls==='tgt-good'?'var(--positive)':cls==='tgt-warn'?'#b8860b':'var(--negative)';
     const barW=Math.min(pct,150)/1.5;
     const dv=typeof actual==='number'?(actual>=10000?Math.round(actual).toLocaleString():actual<10?actual.toFixed(2):actual.toFixed(0)):String(actual);
-    const dt=typeof target==='number'?(target>=10000?target.toLocaleString():target<10?target.toFixed(1):String(target)):String(target);
+    const dt=typeof target==='number'?(target>=10000?target.toLocaleString():target<1?target.toFixed(2):target<10?target.toFixed(1):String(target)):String(target);
     return`<div class="kc" style="--kc-color:${color}">
       <div class="kc-l">${lbl}</div>
       <div class="kc-v" style="font-size:17px">${dv}${unit?'<span style="font-size:10px;font-weight:400;margin-left:3px">'+unit+'</span>':''}</div>
@@ -2388,7 +2388,7 @@ function renderGoals(){
   kpiEl.innerHTML=`
     <div class="sec-hdr" style="margin-top:0;margin-bottom:.75rem"><div class="sec-title">電商表現</div></div>
     <div class="kpi4">
-      ${gKpi('整站 CVR（月均）',parseFloat(p.avgCVR.toFixed(2)),0.35,'%',true,false,'目標 0.35%（較基準 0.25% 成長 +40%）')}
+      ${gKpi('整站 CVR（月均）',parseFloat(p.avgCVR.toFixed(2)),0.22,'%',true,false,'綠燈 ≥ 0.22%、挑戰 0.25%、紅燈 < 0.19%',0.19/0.22)}
       ${gKpi('年訂單數（YTD）',p.orders,2500,'筆',false,false,p.orders>0?'僅含 GA4 完整追蹤月份（≥80 筆/月）':'GA4 電商追蹤 2026/04 中旬才啟用')}
       ${gKpi('廣告 ROAS（YTD 加權）',p.adsROAS,4.5,'',true,false,'GA4 轉換值 ÷ 廣告花費（Meta+Google）')}
       ${gKpi('全站 ROAS（YTD）',p.siteROAS,7.5,'',true,false,'電商實際營收 ÷ 廣告花費（未含服費）')}
@@ -2427,12 +2427,11 @@ function renderGoalsFeasibility(p,pace){
 
   // CVR
   if(p.avgCVR>0){
-    const sev=p.avgCVR>=0.35?'green':p.avgCVR>=0.28?'amber':'red';
-    const gap=Math.round((0.35-p.avgCVR)/0.25*100);
+    const sev=p.avgCVR>=0.22?'green':p.avgCVR>=0.19?'amber':'red';
     out.push({sev,tag:'整站 CVR',
-      title:`CVR 目標 0.35%：${p.avgCVR>=0.35?'✅ 已達標':'⚠️ 現況 '+p.avgCVR.toFixed(2)+'%，需再提升 '+Math.round((0.35-p.avgCVR)/p.avgCVR*100)+'%'}`,
-      body:`YTD 月均整站 CVR ${p.avgCVR.toFixed(2)}%，起始基準 0.25%，年度目標 0.35%（+40%）。`+(p.avgCVR<0.35?'建議優先優化：①商品頁圖文一致性 ②結帳流程簡化 ③再行銷受眾強化。':''),
-      data:`目標 0.35% · 2025 基準 0.25% · 年訂單目標 2,500 筆`});
+      title:`CVR 綠燈線 0.22%：${p.avgCVR>=0.22?'✅ 綠燈':p.avgCVR>=0.19?'⚠️ 黃燈，現況 '+p.avgCVR.toFixed(2)+'%':'🔴 紅燈，現況 '+p.avgCVR.toFixed(2)+'%'}`,
+      body:`YTD 月均整站 CVR ${p.avgCVR.toFixed(2)}%，綠燈線 0.22%、挑戰 0.25%、紅燈線 0.19%。`+(p.avgCVR<0.22?'建議優先優化：①商品頁圖文一致性 ②結帳流程簡化 ③再行銷受眾強化。':''),
+      data:`綠燈 0.22% · 挑戰 0.25% · 年訂單目標 2,500 筆`});
   }
 
   // Orders
@@ -2497,7 +2496,7 @@ function renderGoalsFeasibility(p,pace){
 // ===== 官網體質（週一首頁）=====
 // 轉換率／漏斗／待辦沿用 ADW_WEEKS（廣告週報），頁面榜來自「官網體質週報」；兩邊用週起日對齊。
 let WH_PAGES={}, WH_SEL=-1;
-const WH_CVR={target:0.35,warn:0.28,alarm:0.20};
+const WH_CVR={stretch:0.25,target:0.22,warn:0.19};   // 綠燈 ≥target、挑戰 stretch、紅燈 <warn（2026-12-21 起，對應 2027 OGSM）
 const WH_STEP_TARGET={add_to_cart:4.5,begin_checkout:45};   // 轉換率行動清單 C6／C7 的目標(%)
 function parseWebh(rows){
   WH_PAGES={};
@@ -2508,10 +2507,10 @@ function parseWebh(rows){
   });
 }
 function whLevel_(cv){
-  if(cv>=WH_CVR.target) return {c:'#1a7a4a',t:'達到目標 0.35%'};
-  if(cv>=WH_CVR.warn) return {c:'#b8860b',t:'低於目標 0.35%、高於警告線 0.28%'};
-  if(cv>=WH_CVR.alarm) return {c:'#d35400',t:'低於警告線 0.28%'};
-  return {c:'#c0392b',t:'低於警報線 0.20%'};
+  if(cv>=WH_CVR.stretch) return {c:'#1a7a4a',t:'綠燈，達到挑戰值 0.25%'};
+  if(cv>=WH_CVR.target) return {c:'#1a7a4a',t:'綠燈（≥ 0.22%）'};
+  if(cv>=WH_CVR.warn) return {c:'#b8860b',t:'黃燈：未達綠燈線 0.22%、高於紅燈線 0.19%'};
+  return {c:'#c0392b',t:'紅燈：低於 0.19%'};
 }
 function selectWh(i){WH_SEL=i;renderWebh();}
 function renderWebh(){
@@ -2542,7 +2541,7 @@ function renderWhTop_(d,g,stale){
   V.innerHTML=`整站轉換率 <b style="color:${L.c}">${cv}%</b>，${L.t}，${trend}${gap}`+stale;
   const chg=(c,p)=>p?`上週 ${Number(p).toLocaleString()}（${c>=p?'+':''}${((c-p)/p*100).toFixed(1)}%）`:'';
   renderKPIs('wh-kpi',{
-    '整站轉換率':{v:cv+'%',delta:null,vs:`目標 0.35%／警告 0.28%`,color:L.c},
+    '整站轉換率':{v:cv+'%',delta:null,vs:`綠燈 ≥ 0.22%／紅燈 < 0.19%`,color:L.c},
     '工作階段':{v:Number(g.sessions).toLocaleString(),delta:null,vs:chg(g.sessions,g.prev_sessions),color:'#284234'},
     '購買筆數（GA4）':{v:Number(g.purchases).toLocaleString(),delta:null,vs:chg(g.purchases,g.prev_purchases),color:'#A54A1A'},
     '手機／電腦轉換率':{v:(g.mobile_cvr_pct??'—')+'%',delta:null,vs:`電腦 ${g.desktop_cvr_pct??'—'}%`,color:'#8D5531'}
