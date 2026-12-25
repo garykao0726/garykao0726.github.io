@@ -787,6 +787,7 @@ window.addEventListener('DOMContentLoaded', () => {
     loadCustomerView(params.get('id'), params.get('phone'));
     return;
   }
+  startFromCrm();
   // 員工路徑：先確保拿到後台憑證才載清單，避免登入前打 API 空等
   if (isAlreadyLoggedIn()) {
     startStaffSession();
@@ -896,6 +897,36 @@ async function loadOrders() {
   }
   renderList();
   renderStats();
+  openOrderFromHash();
+}
+
+// =============================================
+// 從 CRM 客戶頁過來（2026-12-25）
+// #from-crm：開新維修單並帶入客人資料。資料由 CRM 視窗用 postMessage 傳來，不放在網址上；只收 CRM 網域的訊息。
+// #order=RP-2612-001：直接打開那張單。
+// =============================================
+const CRM_ORIGIN = 'https://oringo-crm-pilot-b5d4mfydfa-de.a.run.app';
+function startFromCrm() {
+  if (location.hash !== '#from-crm') return;
+  history.replaceState(null, '', location.pathname + location.search); // 重新整理時不再重做一次
+  showView('create');
+  if (!window.opener) return;
+  window.addEventListener('message', function onMsg(ev) {
+    if (ev.origin !== CRM_ORIGIN || ev.source !== window.opener || !ev.data || ev.data.type !== 'crm-customer') return;
+    window.removeEventListener('message', onMsg);
+    const store = ({ '誠品南西':'誠品生活南西', '官網':'網路' })[ev.data.store] || ev.data.store;
+    const fill = (id, v) => { const el = document.getElementById(id); if (v && !el.value) el.value = String(v).slice(0, 100); }; // 已經打的字不蓋掉
+    fill('f-name', ev.data.name); fill('f-phone', ev.data.phone); fill('f-email', ev.data.email); fill('f-store', store);
+    toast('已帶入客人資料');
+  });
+  window.opener.postMessage({ type: 'repair-ready' }, CRM_ORIGIN);
+}
+function openOrderFromHash() {
+  const m = location.hash.match(/^#order=([\w-]{1,30})$/);
+  if (!m || loadError) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (allOrders.some(o => o.id === m[1])) openDetail(m[1]);
+  else toast('找不到這張維修單', 'error');
 }
 
 function renderStats() {
