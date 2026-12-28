@@ -143,6 +143,7 @@
     M('1619','簡約全素面皮革大底牛津鞋','w','UK',WSTD,'wshoes1619bk',{last:'W 楦',trial:'W1619'}),
     M('1621','經典皮革大底瑪莉珍鞋','w','UK',WSTD,'wshoes1621lb',{last:'W 楦',trial:'W1621',type:'casual'}),
     M('1702','XV1 皮革休閒鞋（女款）','w','EU',whole(35,40),'wshoes1702mk',{trial:'W1702',type:'casual'}),
+    M('1503','虎骨扣雷根底女軍靴','w','UK',[3,4,5],'wboots1503bk',{last:'A 楦',type:'boot'}),
     M('1505','輕量雷根底便士樂福女鞋','w','UK',range(2.5,5.5),'wshoes1505bk',{last:'A 楦',type:'casual'}),
     M('1802','馬銜扣中跟樂福女鞋','w','UK',WSTD.concat([7,8]),'wshoes1802bk-1',{last:'W 楦 中跟',type:'casual'}),
     M('1803','T-Bar 雕花中跟瑪莉珍鞋','w','UK',WSTD,'wshoes1803rd',{last:'W 楦 中跟'}),
